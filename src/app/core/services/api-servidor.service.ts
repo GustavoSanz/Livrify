@@ -1,0 +1,150 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { environment } from '../../../environments/environment';
+import { StorageService } from './storage.service';
+
+const CHAVE_API_URL = 'livrify-api-url-v1';
+const CHAVE_API_TOKEN = 'livrify-api-token-v1';
+
+interface EstadoApiResposta {
+  postgresLigado?: boolean;
+  erro?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ApiServidorService {
+  private readonly storage = inject(StorageService);
+
+  private readonly urlPersonalizadoSignal = signal('');
+  private readonly urlAtivoSignal = signal(
+    Capacitor.isNativePlatform() ? environment.apiServidorFunnel : environment.apiServidorLocal,
+  );
+  private readonly postgresLigadoSignal = signal(false);
+  private readonly erroLigacaoSignal = signal<string | null>(null);
+  private readonly tokenSignal = signal<string | null>(null);
+
+  readonly urlPersonalizado = this.urlPersonalizadoSignal.asReadonly();
+  readonly urlAtivo = this.urlAtivoSignal.asReadonly();
+  readonly postgresLigado = this.postgresLigadoSignal.asReadonly();
+  readonly erroLigacao = this.erroLigacaoSignal.asReadonly();
+  readonly token = this.tokenSignal.asReadonly();
+
+  private iniciado = false;
+
+  async iniciar(): Promise<void> {
+    if (!this.iniciado) {
+      const [urlGuardada, tokenGuardado] = await Promise.all([
+        this.storage.obter<string>(CHAVE_API_URL, ''),
+        this.storage.obter<string | null>(CHAVE_API_TOKEN, null),
+      ]);
+      this.urlPersonalizadoSignal.set(urlGuardada.trim().replace(/\/+$/, ''));
+      this.tokenSignal.set(tokenGuardado);
+      this.iniciado = true;
+    }
+
+    await this.verificarEstado();
+  }
+
+  async definirUrl(url: string): Promise<void> {
+    const limpa = url.trim().replace(/\/+$/, '');
+    this.urlPersonalizadoSignal.set(limpa);
+    await this.storage.guardar(CHAVE_API_URL, limpa);
+    await this.verificarEstado();
+  }
+
+  async guardarToken(token: string | null): Promise<void> {
+    this.tokenSignal.set(token);
+    if (token) {
+      await this.storage.guardar(CHAVE_API_TOKEN, token);
+    } else {
+      await this.storage.remover(CHAVE_API_TOKEN);
+    }
+  }
+
+  async verificarEstado(): Promise<boolean> {
+    for (const base of this.candidatos()) {
+      try {
+        const res = await fetch(`${base}/api/estado`, {
+          signal: AbortSignal.timeout(3000),
+        });
+        if (!res.ok) continue;
+        const dados = (await res.json()) as EstadoApiResposta;
+        this.urlAtivoSignal.set(base);
+        this.postgresLigadoSignal.set(Boolean(dados.postgresLigado));
+        this.erroLigacaoSignal.set(dados.postgresLigado ? null : (dados.erro ?? null));
+        return Boolean(dados.postgresLigado);
+      } catch {
+        // Tenta o próximo endereço disponível
+      }
+    }
+
+    this.postgresLigadoSignal.set(false);
+    this.erroLigacaoSignal.set('Servidor Livrify desligado.');
+    return false;
+  }
+
+  async pedido<T>(
+    rota: string,
+    opcoes: {
+      metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+      corpo?: unknown;
+      timeoutMs?: number;
+    } = {},
+  ): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const token = this.tokenSignal();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    let ultimoErro: Error | null = null;
+    for (const base of this.candidatos()) {
+      try {
+        const res = await fetch(`${base}${rota}`, {
+          method: opcoes.metodo ?? 'GET',
+          headers,
+          signal: AbortSignal.timeout(opcoes.timeoutMs ?? 8000),
+          body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
+        });
+
+        const dados = (await res.json().catch(() => ({}))) as T & { erro?: string };
+        this.urlAtivoSignal.set(base);
+
+        if (!res.ok) {
+          throw new Error(dados?.erro || `Erro HTTP ${res.status}`);
+        }
+        this.postgresLigadoSignal.set(true);
+        this.erroLigacaoSignal.set(null);
+        return dados;
+      } catch (erro) {
+        if (erro instanceof Error && !this.erroDeRede(erro)) {
+          throw erro;
+        }
+        ultimoErro = erro instanceof Error ? erro : new Error('Servidor indisponível.');
+      }
+    }
+
+    throw ultimoErro ?? new Error('Não foi possível contactar o servidor PostgreSQL.');
+  }
+
+  private erroDeRede(erro: Error): boolean {
+    const msg = erro.message.toLowerCase();
+    return (
+      erro.name === 'TypeError' ||
+      erro.name === 'TimeoutError' ||
+      erro.name === 'AbortError' ||
+      msg.includes('failed to fetch') ||
+      msg.includes('network')
+    );
+  }
+
+  private candidatos(): string[] {
+    const padrao = Capacitor.isNativePlatform()
+      ? [environment.apiServidorFunnel, environment.apiServidorLocal]
+      : [environment.apiServidorLocal, environment.apiServidorFunnel];
+
+    return [...new Set([this.urlPersonalizadoSignal(), ...padrao].filter(Boolean))];
+  }
+}
