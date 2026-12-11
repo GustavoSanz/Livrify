@@ -240,7 +240,10 @@ Com a conta gratuita, a app deixa de abrir ao fim de **7 dias**: basta voltar a 
   (`Adiciona formulário de receita`). Usar o GitHub é opcional.
 - Antes de entregar, numa pasta limpa, confirma que `npm install` e `npm start` funcionam.
 
-## 11. Documentação para consultar
+## 11.Autores
+- Sara Andrade (36265)
+- Gustavo Sanz (36640)
+## 12. Documentação para consultar
 
 - [Ionic com Angular](https://ionicframework.com/docs/angular/overview) e [componentes](https://ionicframework.com/docs/components)
 - [Formulários reativos (Angular)](https://angular.dev/guide/forms/reactive-forms)
