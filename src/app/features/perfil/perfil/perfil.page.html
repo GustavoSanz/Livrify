@@ -19,7 +19,7 @@
         </ion-item>
         <ion-item lines="none">
           <ion-label>
-            <p>Email</p>
+            <p>Email · {{ modoServidor() ? 'PostgreSQL (Servidor)' : 'Modo Demo Local' }}</p>
             <h2>{{ utilizador()?.email }}</h2>
           </ion-label>
         </ion-item>
@@ -29,6 +29,53 @@
         <ion-button shape="round" routerLink="/editar-nome">Editar nome</ion-button>
         <ion-button fill="outline" shape="round" color="medium" (click)="terminarSessao()">
           Terminar sessão
+        </ion-button>
+      </div>
+    </div>
+
+    <div class="livrify-cartao" style="margin-top: 1rem;">
+      <div class="estudio-cabecalho">
+        <h2 class="livrify-titulo">
+          <ion-icon name="server-outline" aria-hidden="true"></ion-icon>
+          Base de Dados PostgreSQL
+        </h2>
+        <span class="estudio-badge" [class.ativo]="api.postgresLigado()">
+          {{ api.postgresLigado() ? 'Ligado' : 'Offline' }}
+        </span>
+      </div>
+
+      <div class="estudio-chave-box" style="margin-top: 0;">
+        <p>
+          URL da API Node ligada ao teu PostgreSQL (<strong>pgAdmin</strong>):
+          @if (api.erroLigacao(); as erro) {
+            <br /><span>{{ erro }}</span>
+          }
+        </p>
+
+        <div class="chave-input-linha">
+          <ion-input
+            type="url"
+            placeholder="https://gustavosanz.taila8ef3d.ts.net/livros"
+            [ngModel]="urlServidor()"
+            (ngModelChange)="urlServidor.set($event)"
+          ></ion-input>
+          <ion-button size="small" shape="round" type="button" (click)="guardarETestarServidor()">
+            <ion-icon slot="icon-only" name="checkmark-outline"></ion-icon>
+          </ion-button>
+        </div>
+      </div>
+
+      <div class="estudio-acoes">
+        <ion-button
+          size="small"
+          shape="round"
+          color="secondary"
+          type="button"
+          [disabled]="aSincronizar()"
+          (click)="sincronizarAgora()"
+        >
+          <ion-icon slot="start" name="sync-outline"></ion-icon>
+          {{ aSincronizar() ? 'A sincronizar...' : 'Sincronizar agora' }}
         </ion-button>
       </div>
     </div>
@@ -73,6 +120,68 @@
         <ion-button size="small" shape="round" color="secondary" type="button" (click)="testarVoz()">
           <ion-icon slot="start" name="volume-high-outline"></ion-icon>
           Ouvir amostra
+        </ion-button>
+      </div>
+    </div>
+
+    <div class="livrify-cartao" style="margin-top: 1rem;">
+      <div class="estudio-cabecalho">
+        <h2 class="livrify-titulo">
+          <ion-icon name="cloud-download-outline" aria-hidden="true"></ion-icon>
+          Atualizações · Stopp Store
+        </h2>
+        <span class="estudio-badge" [class.ativo]="atualizacao.atualizacaoDisponivel() !== null">
+          v{{ atualizacao.versaoAtual().versionName }} ({{ atualizacao.versaoAtual().versionCode }})
+        </span>
+      </div>
+
+      @if (atualizacao.atualizacaoDisponivel(); as nova) {
+        <p style="margin: 0 0 0.5rem; font-size: 0.85rem;">
+          Nova versão <strong>v{{ nova.versionName }}</strong> disponível!
+        </p>
+        @if (nova.changelog.length > 0) {
+          <p style="margin: 0 0 0.75rem; font-size: 0.8rem; color: var(--livrify-texto-suave);">
+            {{ nova.changelog[0] }}
+          </p>
+        }
+      } @else {
+        <p style="margin: 0 0 0.75rem; font-size: 0.84rem; color: var(--livrify-texto-suave);">
+          Verifica automaticamente novas versões na Stopp Store e no PostgreSQL.
+        </p>
+      }
+
+      @if (atualizacao.aDescarregar()) {
+        <div style="margin-bottom: 0.75rem;">
+          <ion-progress-bar [value]="atualizacao.progressoPercentagem() / 100"></ion-progress-bar>
+          <span style="display: block; margin-top: 0.3rem; font-size: 0.78rem; color: var(--livrify-texto-suave);">
+            A descarregar APK... {{ atualizacao.progressoPercentagem() }}%
+          </span>
+        </div>
+      }
+
+      <div class="estudio-acoes">
+        @if (atualizacao.atualizacaoDisponivel()) {
+          <ion-button
+            size="small"
+            shape="round"
+            color="primary"
+            type="button"
+            [disabled]="atualizacao.aDescarregar()"
+            (click)="atualizacao.instalarAtualizacao()"
+          >
+            <ion-icon slot="start" name="cloud-download-outline"></ion-icon>
+            Atualizar agora
+          </ion-button>
+        }
+        <ion-button
+          size="small"
+          shape="round"
+          fill="outline"
+          type="button"
+          [disabled]="atualizacao.aVerificar() || atualizacao.aDescarregar()"
+          (click)="atualizacao.procurarAtualizacao(false)"
+        >
+          {{ atualizacao.aVerificar() ? 'A verificar...' : 'Procurar atualizações' }}
         </ion-button>
       </div>
     </div>

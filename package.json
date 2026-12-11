@@ -30,6 +30,7 @@
     "@capgo/capacitor-speech-synthesis": "^8.0.29",
     "@ionic/angular": "^9.0.0",
     "ionicons": "^8.1.0",
+    "pg": "^8.23.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

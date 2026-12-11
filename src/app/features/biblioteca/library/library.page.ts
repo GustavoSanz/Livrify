@@ -153,10 +153,12 @@ export class LibraryPage {
       const resultado = await this.iaService.recomendarLivros(titulos);
       this.recomendacoes.set(resultado.lista);
 
-      if (resultado.usouOllama) {
+      if (resultado.motor === 'ollama') {
         await this.feedback.sucesso('Recomendações geradas pelo Ollama!');
+      } else if (resultado.motor === 'gemini') {
+        await this.feedback.sucesso('Recomendações geradas pela Gemini IA!');
       } else {
-        await this.feedback.sucesso('Ollama offline: a mostrar sugestões locais.');
+        await this.feedback.sucesso('IA offline: a mostrar sugestões locais.');
       }
     } finally {
       this.aRecomendar.set(false);

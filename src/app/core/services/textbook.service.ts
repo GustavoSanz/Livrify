@@ -1,12 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Livro } from '../models/livro.model';
 import { NotaLeitura, NotaLeituraDados } from '../models/textbook.model';
+import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
 
 const NOTAS_INICIAIS: NotaLeitura[] = [
   {
-    id: 'nota-inicial-1',
+    id: '00000000-0000-4000-8000-000000000001',
     livroId: 'tale-of-two-cities',
     livroTitulo: 'A Tale of Two Cities',
     livroAutor: 'Charles Dickens',
@@ -19,7 +20,7 @@ const NOTAS_INICIAIS: NotaLeitura[] = [
     atualizadaEm: '2026-11-27T09:00:00.000Z',
   },
   {
-    id: 'nota-inicial-2',
+    id: '00000000-0000-4000-8000-000000000002',
     livroId: 'lets-do-everything',
     livroTitulo: "Let's Do Everything and Nothing",
     livroAutor: 'Julia Kou',
@@ -37,6 +38,7 @@ const NOTAS_INICIAIS: NotaLeitura[] = [
 export class TextbookService {
   private readonly storage = inject(StorageService);
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiServidorService);
 
   private readonly notasSignal = signal<NotaLeitura[]>([]);
   private readonly carregadoPara = signal<string | null>(null);
@@ -48,9 +50,9 @@ export class TextbookService {
   readonly notas = computed(() => this.todas().filter((n) => n.tipo === 'nota'));
   readonly total = computed(() => this.notasSignal().length);
 
-  async carregar(): Promise<void> {
+  async carregar(forcarServidor = false): Promise<void> {
     const userId = this.auth.utilizador()?.id ?? 'anonimo';
-    if (this.carregadoPara() === userId && this.notasSignal().length > 0) {
+    if (!forcarServidor && this.carregadoPara() === userId && this.notasSignal().length > 0) {
       return;
     }
 
@@ -63,6 +65,23 @@ export class TextbookService {
 
     this.notasSignal.set(guardadas);
     this.carregadoPara.set(userId);
+
+    if (this.auth.modoServidor()) {
+      try {
+        const res = await this.api.pedido<{ notas: NotaLeitura[] }>('/api/notas');
+        if (res.notas.length > 0) {
+          await this.storage.guardar(chave, res.notas);
+          this.notasSignal.set(res.notas);
+        } else if (guardadas.length > 0) {
+          await this.api.pedido('/api/notas/lote', {
+            metodo: 'POST',
+            corpo: { notas: guardadas },
+          });
+        }
+      } catch {
+        // Mantém cache local se a rede falhar
+      }
+    }
   }
 
   obterPorId(id: string): NotaLeitura | undefined {
@@ -87,6 +106,18 @@ export class TextbookService {
     };
 
     await this.guardar([nova, ...this.notasSignal()]);
+
+    if (this.auth.modoServidor()) {
+      try {
+        await this.api.pedido(`/api/notas/${encodeURIComponent(nova.id)}`, {
+          metodo: 'PUT',
+          corpo: { nota: nova },
+        });
+      } catch {
+        // Cache local já foi guardada
+      }
+    }
+
     return nova;
   }
 
@@ -106,28 +137,52 @@ export class TextbookService {
   async atualizar(id: string, dados: NotaLeituraDados, livro: Livro): Promise<void> {
     await this.carregar();
     const agora = new Date().toISOString();
-    const atualizadas = this.notasSignal().map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            livroId: livro.id,
-            livroTitulo: livro.titulo,
-            livroAutor: livro.autor,
-            livroCapa: livro.capaUrl,
-            citacao: dados.citacao.trim(),
-            comentario: dados.comentario.trim(),
-            tags: this.normalizarTags(dados.tagsTexto),
-            tipo: dados.tipo,
-            atualizadaEm: agora,
-          }
-        : item,
-    );
+    let notaAtualizada: NotaLeitura | null = null;
+
+    const atualizadas = this.notasSignal().map((item) => {
+      if (item.id !== id) return item;
+      notaAtualizada = {
+        ...item,
+        livroId: livro.id,
+        livroTitulo: livro.titulo,
+        livroAutor: livro.autor,
+        livroCapa: livro.capaUrl,
+        citacao: dados.citacao.trim(),
+        comentario: dados.comentario.trim(),
+        tags: this.normalizarTags(dados.tagsTexto),
+        tipo: dados.tipo,
+        atualizadaEm: agora,
+      };
+      return notaAtualizada;
+    });
+
     await this.guardar(atualizadas);
+
+    if (this.auth.modoServidor() && notaAtualizada) {
+      try {
+        await this.api.pedido(`/api/notas/${encodeURIComponent(id)}`, {
+          metodo: 'PUT',
+          corpo: { nota: notaAtualizada },
+        });
+      } catch {
+        // Cache local já foi guardada
+      }
+    }
   }
 
   async eliminar(id: string): Promise<void> {
     await this.carregar();
     await this.guardar(this.notasSignal().filter((n) => n.id !== id));
+
+    if (this.auth.modoServidor()) {
+      try {
+        await this.api.pedido(`/api/notas/${encodeURIComponent(id)}`, {
+          metodo: 'DELETE',
+        });
+      } catch {
+        // Cache local já foi atualizada
+      }
+    }
   }
 
   private normalizarTags(tagsTexto: string): string[] {

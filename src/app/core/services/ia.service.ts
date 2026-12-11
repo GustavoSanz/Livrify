@@ -1,11 +1,21 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { environment } from '../../../environments/environment';
 import { RecomendacaoLivro } from '../models/ai.model';
+import { ApiServidorService } from './api-servidor.service';
+import { AudiolivroService } from './audiolivro.service';
 import { StorageService } from './storage.service';
 
 const CHAVE_URL_OLLAMA = 'livrify-ollama-url';
-const URL_LOCAL = 'http://localhost:11434';
-const URL_FUNNEL = 'https://gustavosanz.taila8ef3d.ts.net';
+const URL_LOCAL_OLLAMA = 'http://localhost:11434';
+const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+
+export type MotorRecomendacao = 'ollama' | 'gemini' | 'local';
+
+interface RespostaProxyIa {
+  recomendacoes?: RecomendacaoLivro[];
+  motor?: 'ollama' | 'gemini';
+}
 
 interface RespostaOllama {
   message?: {
@@ -16,80 +26,106 @@ interface RespostaOllama {
 @Injectable({ providedIn: 'root' })
 export class IaService {
   private readonly storage = inject(StorageService);
+  private readonly apiServidor = inject(ApiServidorService);
+  private readonly audiolivro = inject(AudiolivroService);
 
-  private readonly urlOllamaSignal = signal(
-    Capacitor.isNativePlatform() ? URL_FUNNEL : URL_LOCAL,
-  );
+  private readonly urlOllamaSignal = signal(URL_LOCAL_OLLAMA);
   readonly urlOllama = this.urlOllamaSignal.asReadonly();
 
   async carregarConfig(): Promise<void> {
+    await Promise.all([this.apiServidor.iniciar(), this.audiolivro.carregarConfig()]);
     const guardada = await this.storage.obter<string>(CHAVE_URL_OLLAMA, '');
     if (guardada.trim()) {
-      this.urlOllamaSignal.set(guardada.trim());
+      this.urlOllamaSignal.set(guardada.trim().replace(/\/+$/, ''));
     }
   }
 
   async definirUrlOllama(url: string): Promise<void> {
     const limpa = url.trim().replace(/\/+$/, '');
-    const padrao = Capacitor.isNativePlatform() ? URL_FUNNEL : URL_LOCAL;
-    await this.storage.guardar(CHAVE_URL_OLLAMA, limpa || padrao);
-    this.urlOllamaSignal.set(limpa || padrao);
+    await this.storage.guardar(CHAVE_URL_OLLAMA, limpa || URL_LOCAL_OLLAMA);
+    this.urlOllamaSignal.set(limpa || URL_LOCAL_OLLAMA);
   }
 
   async recomendarLivros(livrosBase: string[]): Promise<{
     lista: RecomendacaoLivro[];
     usouOllama: boolean;
+    motor: MotorRecomendacao;
   }> {
     await this.carregarConfig();
 
-    const candidatos = Capacitor.isNativePlatform()
-      ? [URL_FUNNEL, this.urlOllamaSignal(), URL_LOCAL]
-      : [this.urlOllamaSignal(), URL_LOCAL, URL_FUNNEL];
+    const apiKeyGemini = this.audiolivro.config().geminiApiKey.trim();
 
-    const urls = [...new Set(candidatos.filter(Boolean))];
-
-    for (const urlBase of urls) {
+    // 1) Via proxy Livrify (/ia-recomendar) — resolve o erro 403 Forbidden do Ollama no Tailscale Funnel
+    const proxies = this.obterCandidatosProxy();
+    for (const base of proxies) {
       try {
-        const lista = await this.consultarOllama(urlBase, livrosBase);
-        if (lista.length > 0) {
-          return { lista, usouOllama: true };
+        const res = await this.postJson<RespostaProxyIa>(
+          `${base}/ia-recomendar`,
+          { livrosBase },
+          apiKeyGemini ? { 'x-goog-api-key': apiKeyGemini } : undefined,
+          45000,
+        );
+        if (Array.isArray(res.recomendacoes) && res.recomendacoes.length > 0) {
+          const motor = res.motor === 'gemini' ? 'gemini' : 'ollama';
+          return {
+            lista: res.recomendacoes,
+            usouOllama: motor === 'ollama',
+            motor,
+          };
         }
       } catch {
-        // Tenta o próximo endereço disponível antes de usar sugestões locais
+        // Tenta próximo proxy/motor
+      }
+    }
+
+    // 2) Fallback direto ao Ollama local no PC (quando o proxy Node não estiver a correr no PC)
+    if (!Capacitor.isNativePlatform()) {
+      for (const base of [this.urlOllamaSignal(), URL_LOCAL_OLLAMA]) {
+        try {
+          const lista = await this.consultarOllamaDireto(base, livrosBase);
+          if (lista.length > 0) {
+            return { lista, usouOllama: true, motor: 'ollama' };
+          }
+        } catch {
+          // Tenta próximo
+        }
+      }
+    }
+
+    // 3) Fallback direto para Gemini caso exista API Key no telemóvel
+    if (apiKeyGemini) {
+      try {
+        const lista = await this.consultarGeminiDireto(livrosBase, apiKeyGemini);
+        if (lista.length > 0) {
+          return { lista, usouOllama: false, motor: 'gemini' };
+        }
+      } catch {
+        // Cai no fallback local abaixo
       }
     }
 
     return {
       usouOllama: false,
-      lista: [
-        {
-          titulo: 'Orgulho e Preconceito',
-          autor: 'Jane Austen',
-          motivo: 'Clássico envolvente com relações humanas marcantes.',
-        },
-        {
-          titulo: 'O Pequeno Príncipe',
-          autor: 'Antoine de Saint-Exupéry',
-          motivo: 'Leitura curta, poética e cheia de citações para guardar no TextBook.',
-        },
-        {
-          titulo: 'Grandes Esperanças',
-          autor: 'Charles Dickens',
-          motivo: 'Do mesmo autor de A Tale of Two Cities, com grande drama e crescimento pessoal.',
-        },
-      ],
+      motor: 'local',
+      lista: this.sugestoesLocais(livrosBase),
     };
   }
 
-  private async consultarOllama(
+  private obterCandidatosProxy(): string[] {
+    const padrao = Capacitor.isNativePlatform()
+      ? [environment.apiServidorFunnel, environment.apiServidorLocal]
+      : [environment.apiServidorLocal, environment.apiServidorFunnel];
+
+    return [...new Set([this.apiServidor.urlPersonalizado(), ...padrao].filter(Boolean))];
+  }
+
+  private async consultarOllamaDireto(
     urlBase: string,
     livrosBase: string[],
   ): Promise<RecomendacaoLivro[]> {
-    const resposta = await fetch(`${urlBase}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(25000),
-      body: JSON.stringify({
+    const dados = await this.postJson<RespostaOllama>(
+      `${urlBase}/api/chat`,
+      {
         model: 'llama3.2:3b',
         stream: false,
         format: {
@@ -114,21 +150,142 @@ export class IaService {
           {
             role: 'user',
             content:
-              `O utilizador lê estes livros: ${livrosBase.join(', ')}. ` +
-              'Recomenda exatamente 3 livros parecidos em português curto dentro da propriedade recomendacoes.',
+              `O leitor gosta destes livros: ${livrosBase.join(', ')}. ` +
+              'Recomenda exatamente 3 livros FAMOSOS E REAIS diferentes destes, em português curto na propriedade recomendacoes.',
           },
         ],
-      }),
-    });
+      },
+      undefined,
+      45000,
+    );
 
-    if (!resposta.ok) {
-      throw new Error('Ollama indisponível.');
-    }
-
-    const dados = (await resposta.json()) as RespostaOllama;
     const json = JSON.parse(dados.message?.content ?? '{}') as {
       recomendacoes?: RecomendacaoLivro[];
     };
     return json.recomendacoes ?? [];
+  }
+
+  private async consultarGeminiDireto(
+    livrosBase: string[],
+    apiKey: string,
+  ): Promise<RecomendacaoLivro[]> {
+    const dados = await this.postJson<Record<string, unknown>>(
+      GEMINI_INTERACTIONS_URL,
+      {
+        model: 'gemini-4-hydrogen',
+        input:
+          `O leitor gosta destes livros: ${livrosBase.join(', ')}. ` +
+          'Recomenda exatamente 3 livros FAMOSOS E REAIS diferentes destes, em português curto dentro de recomendacoes.',
+        response_mime_type: 'application/json',
+        response_format: {
+          type: 'object',
+          properties: {
+            recomendacoes: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  titulo: { type: 'string' },
+                  autor: { type: 'string' },
+                  motivo: { type: 'string' },
+                },
+                required: ['titulo', 'autor', 'motivo'],
+              },
+            },
+          },
+          required: ['recomendacoes'],
+        },
+      },
+      { 'x-goog-api-key': apiKey },
+      25000,
+    );
+
+    const blocos: Array<{ type?: string; text?: string }> = [];
+    const steps = dados?.['steps'];
+    if (Array.isArray(steps)) {
+      for (const passo of steps as Array<{ content?: unknown }>) {
+        if (Array.isArray(passo?.content)) {
+          blocos.push(...(passo.content as typeof blocos));
+        }
+      }
+    }
+    const outputs = dados?.['outputs'];
+    if (Array.isArray(outputs)) {
+      blocos.push(...(outputs as typeof blocos));
+    }
+    const texto = blocos.filter((b) => b?.type === 'text' && b.text).at(-1)?.text ?? '{}';
+    const json = JSON.parse(texto) as { recomendacoes?: RecomendacaoLivro[] };
+    return json.recomendacoes ?? [];
+  }
+
+  private async postJson<T>(
+    url: string,
+    body: unknown,
+    headersExtra?: Record<string, string>,
+    timeoutMs = 30000,
+  ): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...headersExtra,
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      const res = await CapacitorHttp.post({
+        url,
+        headers,
+        data: body,
+        connectTimeout: 10000,
+        readTimeout: timeoutMs,
+      });
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+    }
+
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), timeoutMs);
+    try {
+      const resposta = await fetch(url, {
+        method: 'POST',
+        headers,
+        signal: controlador.signal,
+        body: JSON.stringify(body),
+      });
+      if (!resposta.ok) {
+        throw new Error(`HTTP ${resposta.status}`);
+      }
+      return (await resposta.json()) as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private sugestoesLocais(livrosBase: string[]): RecomendacaoLivro[] {
+    const existentes = new Set(livrosBase.map((t) => t.toLowerCase()));
+    const pool: RecomendacaoLivro[] = [
+      {
+        titulo: 'Pride and Prejudice',
+        autor: 'Jane Austen',
+        motivo: 'Clássico romântico irresistível com diálogos brilhantes e texto completo grátis.',
+      },
+      {
+        titulo: 'Dracula',
+        autor: 'Bram Stoker',
+        motivo: 'Suspense gótico envolvente em forma de diários e cartas, ótimo para ler em áudio.',
+      },
+      {
+        titulo: 'Frankenstein',
+        autor: 'Mary Shelley',
+        motivo: 'Obra-prima filosófica sobre ambição e humanidade, disponível na íntegra online.',
+      },
+      {
+        titulo: 'Crime and Punishment',
+        autor: 'Fyodor Dostoevsky',
+        motivo: 'Drama psicológico intenso cheio de reflexões perfeitas para guardar no TextBook.',
+      },
+    ];
+
+    return pool.filter((item) => !existentes.has(item.titulo.toLowerCase())).slice(0, 3);
   }
 }

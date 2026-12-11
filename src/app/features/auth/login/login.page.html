@@ -40,5 +40,39 @@
         <ion-button type="button" fill="outline" shape="round" routerLink="/registo">Criar conta</ion-button>
       </div>
     </form>
+
+    <div style="margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--livrify-borda) 25%, transparent);">
+      <ion-button
+        fill="clear"
+        size="small"
+        type="button"
+        (click)="mostrarConfigServidor.set(!mostrarConfigServidor())"
+      >
+        <ion-icon slot="start" name="server-outline"></ion-icon>
+        {{ api.postgresLigado() ? 'PostgreSQL: Ligado' : 'PostgreSQL: Offline (Modo Local)' }}
+      </ion-button>
+
+      @if (mostrarConfigServidor()) {
+        <div class="estudio-chave-box" style="margin-top: 0.5rem;">
+          <p>
+            Endereço do servidor API (<strong>iniciar-ollama.bat</strong>):
+            @if (api.erroLigacao(); as erro) {
+              <br /><span>{{ erro }}</span>
+            }
+          </p>
+          <div class="chave-input-linha">
+            <ion-input
+              type="url"
+              placeholder="https://gustavosanz.taila8ef3d.ts.net/livros"
+              [ngModel]="urlServidor()"
+              (ngModelChange)="urlServidor.set($event)"
+            ></ion-input>
+            <ion-button size="small" shape="round" type="button" (click)="guardarServidor()">
+              Testar
+            </ion-button>
+          </div>
+        </div>
+      }
+    </div>
   </main>
 </ion-content>

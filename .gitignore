@@ -68,3 +68,9 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Ambiente local (segredos PostgreSQL / Gemini)
+.env
+.env.*
+!.env.example
+releases/*.apk

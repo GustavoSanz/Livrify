@@ -1,17 +1,82 @@
-// Proxy CORS local para livros (Gutendex / Internet Archive) e ponte opcional para Gemini TTS.
+// Servidor API + Proxy da Livrify (PostgreSQL via pgAdmin, livros completos e Gemini TTS).
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
-const PORTA = 11435;
+const { Pool } = pg;
+const PORTA = Number(process.env.PORT || 11435);
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat';
+const STOPP_STORE_VERSION_URL = 'https://gustavosanz.github.io/Stopp-Store/store-version.json';
+const PACKAGE_NAME_LIVRIFY = 'pt.livrify.virtualbooks.app';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const RAIZ_PROJETO = path.resolve(__dirname, '..');
+
+carregarEnvLocal(path.join(RAIZ_PROJETO, '.env'));
+
+const AUTH_SECRET =
+  process.env.LIVRIFY_AUTH_SECRET?.trim() ||
+  crypto
+    .createHash('sha256')
+    .update(`livrify-pg-${process.env.PGDATABASE || 'livrify'}-${process.env.PGPASSWORD || 'local'}`)
+    .digest('hex');
+
+const temConfigPg = Boolean(process.env.DATABASE_URL?.trim() || process.env.PGPASSWORD !== undefined);
+
+const pool = temConfigPg
+  ? new Pool(
+      process.env.DATABASE_URL?.trim()
+        ? { connectionString: process.env.DATABASE_URL.trim() }
+        : {
+            host: process.env.PGHOST || '127.0.0.1',
+            port: Number(process.env.PGPORT || 5432),
+            database: process.env.PGDATABASE || 'livrify',
+            user: process.env.PGUSER || 'postgres',
+            password: process.env.PGPASSWORD || '',
+          },
+    )
+  : null;
+
+function carregarEnvLocal(caminhoEnv) {
+  if (!fs.existsSync(caminhoEnv)) return;
+  const conteudo = fs.readFileSync(caminhoEnv, 'utf8');
+  for (const linhaBruta of conteudo.split(/\r?\n/)) {
+    const linha = linhaBruta.trim();
+    if (!linha || linha.startsWith('#')) continue;
+    const eq = linha.indexOf('=');
+    if (eq === -1) continue;
+    const chave = linha.slice(0, eq).trim();
+    let valor = linha.slice(eq + 1).trim();
+    if (
+      (valor.startsWith('"') && valor.endsWith('"')) ||
+      (valor.startsWith("'") && valor.endsWith("'"))
+    ) {
+      valor = valor.slice(1, -1);
+    }
+    if (process.env[chave] === undefined) {
+      process.env[chave] = valor;
+    }
+  }
+}
 
 function cabecalhosCors(res, contentType = 'application/json; charset=utf-8') {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-goog-api-key');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-goog-api-key');
   res.setHeader('Content-Type', contentType);
 }
 
-function lerCorpoJson(req, limiteBytes = 256 * 1024) {
+function responderJson(res, status, dados) {
+  cabecalhosCors(res);
+  res.writeHead(status);
+  res.end(JSON.stringify(dados));
+}
+
+function lerCorpoJson(req, limiteBytes = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const partes = [];
     let tamanho = 0;
@@ -37,27 +102,312 @@ function lerCorpoJson(req, limiteBytes = 256 * 1024) {
   });
 }
 
-function extrairAudioGemini(respostaJson) {
-  const blocos = [];
-  if (Array.isArray(respostaJson?.steps)) {
-    for (const passo of respostaJson.steps) {
-      if (Array.isArray(passo?.content)) {
-        blocos.push(...passo.content);
-      }
-    }
-  }
-  if (Array.isArray(respostaJson?.outputs)) {
-    blocos.push(...respostaJson.outputs);
-  }
-  const audios = blocos.filter((b) => b?.type === 'audio' && typeof b?.data === 'string' && b.data);
-  const ultimo = audios.at(-1);
-  if (!ultimo) {
+function gerarHashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verificarPassword(password, guardado) {
+  const [salt, hashHex] = String(guardado || '').split(':');
+  if (!salt || !hashHex) return false;
+  const calculado = crypto.scryptSync(password, salt, 64);
+  const original = Buffer.from(hashHex, 'hex');
+  if (calculado.length !== original.length) return false;
+  return crypto.timingSafeEqual(calculado, original);
+}
+
+function criarToken(userId) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: userId,
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    }),
+  ).toString('base64url');
+  const assinatura = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return `${payload}.${assinatura}`;
+}
+
+function validarToken(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+
+  const [payloadB64, assinatura] = token.split('.');
+  if (!payloadB64 || !assinatura) return null;
+
+  const esperada = crypto.createHmac('sha256', AUTH_SECRET).update(payloadB64).digest('base64url');
+  const bufRecebida = Buffer.from(assinatura);
+  const bufEsperada = Buffer.from(esperada);
+  if (bufRecebida.length !== bufEsperada.length || !crypto.timingSafeEqual(bufRecebida, bufEsperada)) {
     return null;
   }
+
+  try {
+    const dados = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!dados?.sub || typeof dados.exp !== 'number' || dados.exp < Date.now()) {
+      return null;
+    }
+    return String(dados.sub);
+  } catch {
+    return null;
+  }
+}
+
+function exigirPool(res) {
+  if (!pool) {
+    responderJson(res, 503, {
+      erro: 'PostgreSQL não configurado. Cria o ficheiro .env com PGPASSWORD e corre database/livrify_postgres.sql no pgAdmin.',
+    });
+    return null;
+  }
+  return pool;
+}
+
+function exigirAuth(req, res) {
+  const userId = validarToken(req);
+  if (!userId) {
+    responderJson(res, 401, { erro: 'Sessão inválida ou expirada.' });
+    return null;
+  }
+  return userId;
+}
+
+async function upsertLivro(db, userId, livro) {
+  await db.query(
+    `INSERT INTO public.livros_utilizador (
+      user_id, id, titulo, autor, categoria, ano_publicado, formato, tamanho,
+      sinopse, capa_url, total_paginas, pagina_atual, descarregado,
+      adicionado_em, ultima_leitura_em, texto_url, livro_completo, para_ti,
+      capitulos, atualizado_em
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8,
+      $9, $10, $11, $12, $13,
+      $14, $15, $16, $17, $18,
+      $19::jsonb, now()
+    )
+    ON CONFLICT (user_id, id) DO UPDATE SET
+      titulo = EXCLUDED.titulo,
+      autor = EXCLUDED.autor,
+      categoria = EXCLUDED.categoria,
+      ano_publicado = EXCLUDED.ano_publicado,
+      formato = EXCLUDED.formato,
+      tamanho = EXCLUDED.tamanho,
+      sinopse = EXCLUDED.sinopse,
+      capa_url = EXCLUDED.capa_url,
+      total_paginas = EXCLUDED.total_paginas,
+      pagina_atual = EXCLUDED.pagina_atual,
+      descarregado = EXCLUDED.descarregado,
+      adicionado_em = EXCLUDED.adicionado_em,
+      ultima_leitura_em = EXCLUDED.ultima_leitura_em,
+      texto_url = EXCLUDED.texto_url,
+      livro_completo = EXCLUDED.livro_completo,
+      para_ti = EXCLUDED.para_ti,
+      capitulos = EXCLUDED.capitulos,
+      atualizado_em = now()`,
+    [
+      userId,
+      String(livro.id),
+      String(livro.titulo || 'Sem título'),
+      String(livro.autor || 'Autor desconhecido'),
+      String(livro.categoria || 'Romance'),
+      String(livro.anoPublicado || 'N/D'),
+      String(livro.formato || 'EPUB'),
+      String(livro.tamanho || 'Livro completo'),
+      String(livro.sinopse || ''),
+      String(livro.capaUrl || 'assets/shapes.svg'),
+      Number(livro.totalPaginas || 120),
+      Number(livro.paginaAtual || 1),
+      Boolean(livro.descarregado),
+      String(livro.adicionadoEm || 'Hoje'),
+      livro.ultimaLeituraEm ? new Date(livro.ultimaLeituraEm) : null,
+      livro.textoUrl ? String(livro.textoUrl) : null,
+      Boolean(livro.livroCompleto),
+      Boolean(livro.paraTi),
+      JSON.stringify(Array.isArray(livro.capitulos) ? livro.capitulos : []),
+    ],
+  );
+}
+
+function linhaParaLivro(row) {
   return {
-    audioBase64: ultimo.data,
-    mimeType: ultimo.mime_type || 'audio/wav',
+    id: row.id,
+    titulo: row.titulo,
+    autor: row.autor,
+    categoria: row.categoria,
+    anoPublicado: row.ano_publicado,
+    formato: row.formato,
+    tamanho: row.tamanho,
+    sinopse: row.sinopse,
+    capaUrl: row.capa_url,
+    totalPaginas: row.total_paginas,
+    paginaAtual: row.pagina_atual,
+    descarregado: row.descarregado,
+    adicionadoEm: row.adicionado_em,
+    ultimaLeituraEm: row.ultima_leitura_em ? new Date(row.ultima_leitura_em).toISOString() : undefined,
+    textoUrl: row.texto_url ?? undefined,
+    livroCompleto: row.livro_completo,
+    paraTi: row.para_ti,
+    capitulos: Array.isArray(row.capitulos) ? row.capitulos : [],
   };
+}
+
+async function upsertNota(db, userId, nota) {
+  await db.query(
+    `INSERT INTO public.notas_textbook (
+      id, user_id, livro_id, livro_titulo, livro_autor, livro_capa,
+      citacao, comentario, tags, tipo, criada_em, atualizada_em
+    ) VALUES (
+      $1::uuid, $2::uuid, $3, $4, $5, $6,
+      $7, $8, $9::text[], $10, $11::timestamptz, $12::timestamptz
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      livro_id = EXCLUDED.livro_id,
+      livro_titulo = EXCLUDED.livro_titulo,
+      livro_autor = EXCLUDED.livro_autor,
+      livro_capa = EXCLUDED.livro_capa,
+      citacao = EXCLUDED.citacao,
+      comentario = EXCLUDED.comentario,
+      tags = EXCLUDED.tags,
+      tipo = EXCLUDED.tipo,
+      atualizada_em = EXCLUDED.atualizada_em
+    WHERE public.notas_textbook.user_id = EXCLUDED.user_id`,
+    [
+      String(nota.id),
+      userId,
+      String(nota.livroId),
+      String(nota.livroTitulo),
+      String(nota.livroAutor),
+      String(nota.livroCapa || 'assets/shapes.svg'),
+      String(nota.citacao),
+      String(nota.comentario || ''),
+      Array.isArray(nota.tags) ? nota.tags.map(String) : [],
+      nota.tipo === 'nota' ? 'nota' : 'destaque',
+      nota.criadaEm || new Date().toISOString(),
+      nota.atualizadaEm || new Date().toISOString(),
+    ],
+  );
+}
+
+function linhaParaNota(row) {
+  return {
+    id: row.id,
+    livroId: row.livro_id,
+    livroTitulo: row.livro_titulo,
+    livroAutor: row.livro_autor,
+    livroCapa: row.livro_capa,
+    citacao: row.citacao,
+    comentario: row.comentario,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    tipo: row.tipo,
+    criadaEm: new Date(row.criada_em).toISOString(),
+    atualizadaEm: new Date(row.atualizada_em).toISOString(),
+  };
+}
+
+function montarPromptRecomendacoes(livrosBase) {
+  const lista = Array.isArray(livrosBase) && livrosBase.length > 0
+    ? livrosBase.map((t) => String(t)).join(', ')
+    : 'A Tale of Two Cities, Dom Casmurro';
+
+  return (
+    `O leitor gosta destes livros: ${lista}. ` +
+    'Recomenda exatamente 3 livros FAMOSOS E REAIS diferentes destes (de preferência clássicos conhecidos da literatura mundial ou lusófona, nunca inventes títulos nem troques autores). ' +
+    'Escreve o motivo em português curto e cativante. Responde apenas em JSON na propriedade "recomendacoes".'
+  );
+}
+
+async function recomendarComOllama(livrosBase) {
+  const resposta = await fetch(OLLAMA_CHAT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      model: 'llama3.2:3b',
+      stream: false,
+      format: {
+        type: 'object',
+        properties: {
+          recomendacoes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                titulo: { type: 'string' },
+                autor: { type: 'string' },
+                motivo: { type: 'string' },
+              },
+              required: ['titulo', 'autor', 'motivo'],
+            },
+          },
+        },
+        required: ['recomendacoes'],
+      },
+      messages: [{ role: 'user', content: montarPromptRecomendacoes(livrosBase) }],
+    }),
+  });
+
+  if (!resposta.ok) {
+    throw new Error(`Ollama devolveu ${resposta.status}`);
+  }
+  const dados = await resposta.json();
+  const parsed = JSON.parse(dados?.message?.content || '{}');
+  if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
+    throw new Error('Ollama sem recomendações válidas.');
+  }
+  return parsed.recomendacoes.slice(0, 3);
+}
+
+async function recomendarComGemini(livrosBase, apiKey) {
+  const resposta = await fetch(GEMINI_INTERACTIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({
+      model: 'gemini-4-hydrogen',
+      input: montarPromptRecomendacoes(livrosBase),
+      response_mime_type: 'application/json',
+      response_format: {
+        type: 'object',
+        properties: {
+          recomendacoes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                titulo: { type: 'string' },
+                autor: { type: 'string' },
+                motivo: { type: 'string' },
+              },
+              required: ['titulo', 'autor', 'motivo'],
+            },
+          },
+        },
+        required: ['recomendacoes'],
+      },
+    }),
+  });
+
+  if (!resposta.ok) {
+    throw new Error(`Gemini devolveu ${resposta.status}`);
+  }
+  const dados = await resposta.json();
+  const blocos = [];
+  if (Array.isArray(dados?.steps)) {
+    for (const passo of dados.steps) {
+      if (Array.isArray(passo?.content)) blocos.push(...passo.content);
+    }
+  }
+  if (Array.isArray(dados?.outputs)) blocos.push(...dados.outputs);
+  const texto = blocos.filter((b) => b?.type === 'text' && b?.text).at(-1)?.text || '{}';
+  const parsed = JSON.parse(texto);
+  if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
+    throw new Error('Gemini sem recomendações válidas.');
+  }
+  return parsed.recomendacoes.slice(0, 3);
 }
 
 function limparTextoLivro(bruto) {
@@ -86,10 +436,7 @@ async function obterTextoInternetArchive(iaId) {
     throw new Error('Sem ficheiro .txt disponível no Internet Archive.');
   }
 
-  // Prefere .txt normal (ex: Gutenberg espelhado) ao _djvu.txt de OCR
-  const escolhido =
-    ficheiros.find((f) => !f.name.endsWith('_djvu.txt')) || ficheiros[0];
-
+  const escolhido = ficheiros.find((f) => !f.name.endsWith('_djvu.txt')) || ficheiros[0];
   const dlRes = await fetch(
     `https://archive.org/download/${encodeURIComponent(iaId)}/${encodeURIComponent(escolhido.name)}`,
     { redirect: 'follow' },
@@ -98,6 +445,417 @@ async function obterTextoInternetArchive(iaId) {
     throw new Error(`Archive download devolveu ${dlRes.status}`);
   }
   return limparTextoLivro(await dlRes.text());
+}
+
+function extrairAudioGemini(respostaJson) {
+  const blocos = [];
+  if (Array.isArray(respostaJson?.steps)) {
+    for (const passo of respostaJson.steps) {
+      if (Array.isArray(passo?.content)) {
+        blocos.push(...passo.content);
+      }
+    }
+  }
+  if (Array.isArray(respostaJson?.outputs)) {
+    blocos.push(...respostaJson.outputs);
+  }
+  const audios = blocos.filter((b) => b?.type === 'audio' && typeof b?.data === 'string' && b.data);
+  const ultimo = audios.at(-1);
+  if (!ultimo) return null;
+  return {
+    audioBase64: ultimo.data,
+    mimeType: ultimo.mime_type || 'audio/wav',
+  };
+}
+
+function extrairVersaoStoppStore(dados) {
+  const porApps = dados?.apps?.[PACKAGE_NAME_LIVRIFY];
+  const porCatalogo = Array.isArray(dados?.catalog)
+    ? dados.catalog.find(
+        (item) => item?.package_name === PACKAGE_NAME_LIVRIFY || item?.id === 'livrify',
+      )
+    : null;
+  const app = porApps || porCatalogo;
+  if (!app || !app.version_code) return null;
+  const apkUrl = String(app.apk_url || app.download_url || '').trim();
+  if (!apkUrl) return null;
+
+  return {
+    versionCode: Number(app.version_code),
+    versionName: String(app.version_name || '1.0'),
+    apkUrl,
+    changelog: Array.isArray(app.changelog) ? app.changelog.map(String) : [],
+    obrigatoria: Boolean(app.obrigatoria),
+    origem: 'stopp-store',
+  };
+}
+
+async function obterUltimaVersaoAtualizacao() {
+  const candidatas = [];
+
+  if (pool) {
+    try {
+      const resDb = await pool.query(
+        'SELECT version_code, version_name, apk_url, changelog, obrigatoria FROM public.app_versoes ORDER BY version_code DESC LIMIT 1',
+      );
+      const row = resDb.rows[0];
+      if (row?.apk_url) {
+        candidatas.push({
+          versionCode: Number(row.version_code),
+          versionName: String(row.version_name),
+          apkUrl: String(row.apk_url),
+          changelog: Array.isArray(row.changelog) ? row.changelog : [],
+          obrigatoria: Boolean(row.obrigatoria),
+          origem: 'postgres',
+        });
+      }
+    } catch {
+      // Ignora se tabela ainda não existir
+    }
+  }
+
+  try {
+    const resStore = await fetch(STOPP_STORE_VERSION_URL, { signal: AbortSignal.timeout(5000) });
+    if (resStore.ok) {
+      const storeJson = await resStore.json();
+      const versaoStore = extrairVersaoStoppStore(storeJson);
+      if (versaoStore) {
+        candidatas.push(versaoStore);
+      }
+    }
+  } catch {
+    // Ignora falha temporária na Stopp-Store
+  }
+
+  if (candidatas.length === 0) {
+    return null;
+  }
+
+  candidatas.sort((a, b) => b.versionCode - a.versionCode);
+  return candidatas[0];
+}
+
+async function tratarApiPostgres(req, res, rota) {
+  if (rota === '/api/atualizacoes/ultima' && req.method === 'GET') {
+    const ultima = await obterUltimaVersaoAtualizacao();
+    responderJson(res, 200, ultima ? { disponivel: true, ...ultima } : { disponivel: false });
+    return true;
+  }
+
+  if (rota === '/api/atualizacoes/apk' && req.method === 'GET') {
+    const pastaReleases = path.join(RAIZ_PROJETO, 'releases');
+    if (!fs.existsSync(pastaReleases)) {
+      responderJson(res, 404, { erro: 'Nenhum APK encontrado em releases/.' });
+      return true;
+    }
+    const apks = fs
+      .readdirSync(pastaReleases)
+      .filter((f) => f.toLowerCase().endsWith('.apk'))
+      .map((f) => ({
+        nome: f,
+        caminho: path.join(pastaReleases, f),
+        mtime: fs.statSync(path.join(pastaReleases, f)).mtimeMs,
+      }))
+      .sort((a, b) => b.mtime - a.mtime);
+
+    if (apks.length === 0) {
+      responderJson(res, 404, { erro: 'Nenhum APK encontrado em releases/.' });
+      return true;
+    }
+
+    const escolhido = apks[0];
+    const stat = fs.statSync(escolhido.caminho);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Length', String(stat.size));
+    res.setHeader('Content-Disposition', `attachment; filename="${escolhido.nome}"`);
+    res.writeHead(200);
+    fs.createReadStream(escolhido.caminho).pipe(res);
+    return true;
+  }
+  if (rota === '/api/estado' && req.method === 'GET') {
+    if (!pool) {
+      responderJson(res, 200, {
+        postgresLigado: false,
+        erro: 'Variáveis PostgreSQL (.env) por configurar.',
+      });
+      return true;
+    }
+    try {
+      await pool.query('SELECT 1 FROM public.utilizadores LIMIT 1');
+      responderJson(res, 200, { postgresLigado: true });
+    } catch (erro) {
+      responderJson(res, 200, {
+        postgresLigado: false,
+        erro: erro instanceof Error ? erro.message : 'Erro de ligação ao PostgreSQL.',
+      });
+    }
+    return true;
+  }
+
+  if (rota === '/api/auth/registar' && req.method === 'POST') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const { nome, email, password } = await lerCorpoJson(req);
+    const nomeLimpo = String(nome || '').trim();
+    const emailLimpo = String(email || '').trim().toLowerCase();
+    const pass = String(password || '');
+
+    if (nomeLimpo.length < 2 || !emailLimpo.includes('@') || pass.length < 6) {
+      responderJson(res, 400, { erro: 'Preenche nome (min 2), email válido e palavra-passe (min 6).' });
+      return true;
+    }
+
+    const existe = await db.query('SELECT id FROM public.utilizadores WHERE email = $1', [emailLimpo]);
+    if (existe.rowCount > 0) {
+      responderJson(res, 409, { erro: 'Já existe uma conta com este email.' });
+      return true;
+    }
+
+    const passwordHash = gerarHashPassword(pass);
+    const inserido = await db.query(
+      `INSERT INTO public.utilizadores (nome, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id, nome, email, minutos_hoje`,
+      [nomeLimpo, emailLimpo, passwordHash],
+    );
+    const user = inserido.rows[0];
+    responderJson(res, 201, {
+      token: criarToken(user.id),
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
+  if (rota === '/api/auth/entrar' && req.method === 'POST') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const { email, password } = await lerCorpoJson(req);
+    const emailLimpo = String(email || '').trim().toLowerCase();
+    const pass = String(password || '');
+
+    const busca = await db.query(
+      'SELECT id, nome, email, password_hash, minutos_hoje FROM public.utilizadores WHERE email = $1',
+      [emailLimpo],
+    );
+    const user = busca.rows[0];
+    if (!user || !verificarPassword(pass, user.password_hash)) {
+      responderJson(res, 401, { erro: 'Email ou palavra-passe incorretos.' });
+      return true;
+    }
+
+    responderJson(res, 200, {
+      token: criarToken(user.id),
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
+  if (rota === '/api/auth/sessao' && req.method === 'GET') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const busca = await db.query(
+      'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE id = $1',
+      [userId],
+    );
+    const user = busca.rows[0];
+    if (!user) {
+      responderJson(res, 401, { erro: 'Utilizador não encontrado.' });
+      return true;
+    }
+
+    responderJson(res, 200, {
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
+  if (rota === '/api/auth/nome' && req.method === 'PUT') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const { nome } = await lerCorpoJson(req);
+    const nomeLimpo = String(nome || '').trim();
+    if (nomeLimpo.length < 2) {
+      responderJson(res, 400, { erro: 'O nome deve ter pelo menos 2 caracteres.' });
+      return true;
+    }
+
+    const resDb = await db.query(
+      `UPDATE public.utilizadores SET nome = $1, atualizado_em = now()
+       WHERE id = $2
+       RETURNING id, nome, email, minutos_hoje`,
+      [nomeLimpo, userId],
+    );
+    const user = resDb.rows[0];
+    responderJson(res, 200, {
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
+  if (rota === '/api/livros' && req.method === 'GET') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const [livrosRes, perfilRes] = await Promise.all([
+      db.query('SELECT * FROM public.livros_utilizador WHERE user_id = $1 ORDER BY atualizado_em DESC', [
+        userId,
+      ]),
+      db.query('SELECT minutos_hoje FROM public.utilizadores WHERE id = $1', [userId]),
+    ]);
+
+    responderJson(res, 200, {
+      livros: livrosRes.rows.map(linhaParaLivro),
+      minutosHoje: perfilRes.rows[0]?.minutos_hoje ?? 34,
+    });
+    return true;
+  }
+
+  if (rota === '/api/livros/lote' && req.method === 'PUT') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const { livros } = await lerCorpoJson(req);
+    if (Array.isArray(livros)) {
+      for (const livro of livros) {
+        if (livro?.id) {
+          await upsertLivro(db, userId, livro);
+        }
+      }
+    }
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (rota.startsWith('/api/livros/') && req.method === 'PUT') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const livroId = decodeURIComponent(rota.slice('/api/livros/'.length));
+    const { livro } = await lerCorpoJson(req);
+    if (!livro || !livroId) {
+      responderJson(res, 400, { erro: 'Dados do livro inválidos.' });
+      return true;
+    }
+    await upsertLivro(db, userId, { ...livro, id: livroId });
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (rota === '/api/perfil/minutos' && req.method === 'PUT') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const { minutosHoje } = await lerCorpoJson(req);
+    await db.query(
+      'UPDATE public.utilizadores SET minutos_hoje = $1, atualizado_em = now() WHERE id = $2',
+      [Math.max(0, Number(minutosHoje || 0)), userId],
+    );
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (rota === '/api/notas' && req.method === 'GET') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const resDb = await db.query(
+      'SELECT * FROM public.notas_textbook WHERE user_id = $1 ORDER BY atualizada_em DESC',
+      [userId],
+    );
+    responderJson(res, 200, { notas: resDb.rows.map(linhaParaNota) });
+    return true;
+  }
+
+  if (rota === '/api/notas/lote' && req.method === 'POST') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const { notas } = await lerCorpoJson(req);
+    if (Array.isArray(notas)) {
+      for (const nota of notas) {
+        if (nota?.id) {
+          await upsertNota(db, userId, nota);
+        }
+      }
+    }
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (rota.startsWith('/api/notas/') && req.method === 'PUT') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const notaId = decodeURIComponent(rota.slice('/api/notas/'.length));
+    const { nota } = await lerCorpoJson(req);
+    if (!nota || !notaId) {
+      responderJson(res, 400, { erro: 'Dados da nota inválidos.' });
+      return true;
+    }
+    await upsertNota(db, userId, { ...nota, id: notaId });
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (rota.startsWith('/api/notas/') && req.method === 'DELETE') {
+    const db = exigirPool(res);
+    if (!db) return true;
+    const userId = exigirAuth(req, res);
+    if (!userId) return true;
+
+    const notaId = decodeURIComponent(rota.slice('/api/notas/'.length));
+    await db.query('DELETE FROM public.notas_textbook WHERE id = $1::uuid AND user_id = $2::uuid', [
+      notaId,
+      userId,
+    ]);
+    responderJson(res, 200, { ok: true });
+    return true;
+  }
+
+  return false;
 }
 
 const servidor = http.createServer(async (req, res) => {
@@ -112,12 +870,15 @@ const servidor = http.createServer(async (req, res) => {
   const rota = urlPedido.pathname.replace(/^\/livros/, '') || '/';
 
   try {
+    if (rota.startsWith('/api/')) {
+      const tratada = await tratarApiPostgres(req, res, rota);
+      if (tratada) return;
+    }
+
     if (rota === '/pesquisar') {
       const q = (urlPedido.searchParams.get('q') || '').trim();
       if (!q) {
-        cabecalhosCors(res);
-        res.writeHead(200);
-        res.end(JSON.stringify({ results: [] }));
+        responderJson(res, 200, { results: [] });
         return;
       }
 
@@ -135,9 +896,7 @@ const servidor = http.createServer(async (req, res) => {
     if (rota === '/ia-texto') {
       const iaId = (urlPedido.searchParams.get('id') || '').trim();
       if (!/^[a-zA-Z0-9._-]+$/.test(iaId)) {
-        cabecalhosCors(res);
-        res.writeHead(400);
-        res.end(JSON.stringify({ erro: 'ID inválido.' }));
+        responderJson(res, 400, { erro: 'ID inválido.' });
         return;
       }
       const limpo = await obterTextoInternetArchive(iaId);
@@ -151,9 +910,7 @@ const servidor = http.createServer(async (req, res) => {
       const destino = urlPedido.searchParams.get('url') || '';
       const permitido = /^https?:\/\/((www\.)?gutenberg\.org|archive\.org)\//i.test(destino);
       if (!permitido) {
-        cabecalhosCors(res);
-        res.writeHead(400);
-        res.end(JSON.stringify({ erro: 'URL não permitido.' }));
+        responderJson(res, 400, { erro: 'URL não permitido.' });
         return;
       }
 
@@ -168,10 +925,51 @@ const servidor = http.createServer(async (req, res) => {
       return;
     }
 
-    if (rota === '/tts-estado' && req.method === 'GET') {
+    if (rota === '/ia-recomendar' && req.method === 'POST') {
+      const corpo = await lerCorpoJson(req);
+      const livrosBase = Array.isArray(corpo?.livrosBase) ? corpo.livrosBase : [];
+      const apiKey =
+        (typeof req.headers['x-goog-api-key'] === 'string' ? req.headers['x-goog-api-key'].trim() : '') ||
+        (process.env.GEMINI_API_KEY || '').trim();
+
+      try {
+        const recomendacoes = await recomendarComOllama(livrosBase);
+        responderJson(res, 200, { recomendacoes, motor: 'ollama' });
+        return;
+      } catch (erroOllama) {
+        if (apiKey) {
+          try {
+            const recomendacoes = await recomendarComGemini(livrosBase, apiKey);
+            responderJson(res, 200, { recomendacoes, motor: 'gemini' });
+            return;
+          } catch {
+            // Devolve erro detalhado abaixo
+          }
+        }
+        responderJson(res, 502, {
+          erro: erroOllama instanceof Error ? erroOllama.message : 'Ollama indisponível.',
+        });
+        return;
+      }
+    }
+
+    if (rota === '/ollama/api/chat' && req.method === 'POST') {
+      const corpo = await lerCorpoJson(req);
+      const resposta = await fetch(OLLAMA_CHAT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify(corpo),
+      });
+      const dados = await resposta.text();
       cabecalhosCors(res);
-      res.writeHead(200);
-      res.end(JSON.stringify({ geminiConfigurado: Boolean(process.env.GEMINI_API_KEY?.trim()) }));
+      res.writeHead(resposta.status);
+      res.end(dados);
+      return;
+    }
+
+    if (rota === '/tts-estado' && req.method === 'GET') {
+      responderJson(res, 200, { geminiConfigurado: Boolean(process.env.GEMINI_API_KEY?.trim()) });
       return;
     }
 
@@ -181,9 +979,7 @@ const servidor = http.createServer(async (req, res) => {
         (process.env.GEMINI_API_KEY || '').trim();
 
       if (!apiKey) {
-        cabecalhosCors(res);
-        res.writeHead(400);
-        res.end(JSON.stringify({ erro: 'GEMINI_API_KEY não configurada.' }));
+        responderJson(res, 400, { erro: 'GEMINI_API_KEY não configurada.' });
         return;
       }
 
@@ -199,37 +995,28 @@ const servidor = http.createServer(async (req, res) => {
 
       const dados = await resposta.json().catch(() => ({}));
       if (!resposta.ok) {
-        const mensagem = dados?.error?.message || `Gemini API devolveu ${resposta.status}`;
-        cabecalhosCors(res);
-        res.writeHead(resposta.status);
-        res.end(JSON.stringify({ erro: mensagem }));
+        responderJson(res, resposta.status, {
+          erro: dados?.error?.message || `Gemini API devolveu ${resposta.status}`,
+        });
         return;
       }
 
       const audio = extrairAudioGemini(dados);
       if (!audio) {
-        cabecalhosCors(res);
-        res.writeHead(502);
-        res.end(JSON.stringify({ erro: 'Gemini não devolveu áudio.' }));
+        responderJson(res, 502, { erro: 'Gemini não devolveu áudio.' });
         return;
       }
 
-      cabecalhosCors(res);
-      res.writeHead(200);
-      res.end(JSON.stringify(audio));
+      responderJson(res, 200, audio);
       return;
     }
 
-    cabecalhosCors(res);
-    res.writeHead(404);
-    res.end(JSON.stringify({ erro: 'Rota não encontrada.' }));
+    responderJson(res, 404, { erro: 'Rota não encontrada.' });
   } catch (erro) {
-    cabecalhosCors(res);
-    res.writeHead(502);
-    res.end(JSON.stringify({ erro: erro instanceof Error ? erro.message : 'Erro no proxy' }));
+    responderJson(res, 502, { erro: erro instanceof Error ? erro.message : 'Erro no servidor' });
   }
 });
 
 servidor.listen(PORTA, '127.0.0.1', () => {
-  console.log(`Proxy de livros ativo em http://127.0.0.1:${PORTA}`);
+  console.log(`Servidor Livrify (PostgreSQL + Livros + TTS) ativo em http://127.0.0.1:${PORTA}`);
 });

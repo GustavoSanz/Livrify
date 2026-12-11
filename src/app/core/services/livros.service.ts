@@ -7,6 +7,7 @@ import {
   Livro,
   ResultadoApiLivro,
 } from '../models/livro.model';
+import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
 
@@ -414,6 +415,7 @@ const CATALOGO_INICIAL: Livro[] = [
 export class LivrosService {
   private readonly storage = inject(StorageService);
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiServidorService);
 
   private readonly livrosSignal = signal<Livro[]>([]);
   private readonly minutosHojeSignal = signal<number>(34);
@@ -464,9 +466,9 @@ export class LivrosService {
     await this.storage.guardar(CHAVE_ONBOARDING, true);
   }
 
-  async carregar(): Promise<void> {
+  async carregar(forcarServidor = false): Promise<void> {
     const userId = this.auth.utilizador()?.id ?? 'anonimo';
-    if (this.carregadoParaUtilizador() === userId && this.livrosSignal().length > 0) {
+    if (!forcarServidor && this.carregadoParaUtilizador() === userId && this.livrosSignal().length > 0) {
       return;
     }
 
@@ -479,6 +481,30 @@ export class LivrosService {
     this.livrosSignal.set(mesclados);
     this.minutosHojeSignal.set(minutos);
     this.carregadoParaUtilizador.set(userId);
+
+    if (this.auth.modoServidor()) {
+      try {
+        const res = await this.api.pedido<{ livros: Livro[]; minutosHoje?: number }>('/api/livros');
+
+        if (typeof res.minutosHoje === 'number') {
+          this.minutosHojeSignal.set(res.minutosHoje);
+          await this.storage.guardar(this.chaveMinutos(), res.minutosHoje);
+        }
+
+        if (res.livros.length > 0) {
+          const finais = this.mesclarCatalogo(res.livros);
+          await this.storage.guardar(chave, finais);
+          this.livrosSignal.set(finais);
+        } else {
+          await this.api.pedido('/api/livros/lote', {
+            metodo: 'PUT',
+            corpo: { livros: mesclados },
+          });
+        }
+      } catch {
+        // Mantém os dados locais em cache se o servidor não responder
+      }
+    }
   }
 
   obterPorId(id: string): Livro | undefined {
@@ -520,6 +546,10 @@ export class LivrosService {
         : livro,
     );
     await this.guardarLivros(atualizados);
+    const livroAtualizado = atualizados.find((l) => l.id === id);
+    if (livroAtualizado) {
+      void this.sincronizarLivroCloud(livroAtualizado);
+    }
   }
 
   async registarLeitura(id: string, paginaAtual: number, minutosExtras = 1): Promise<void> {
@@ -540,6 +570,11 @@ export class LivrosService {
     const novosMinutos = this.minutosHojeSignal() + minutosExtras;
     await this.storage.guardar(this.chaveMinutos(), novosMinutos);
     this.minutosHojeSignal.set(novosMinutos);
+
+    const livroAtualizado = atualizados.find((l) => l.id === id);
+    if (livroAtualizado) {
+      void this.sincronizarLivroCloud(livroAtualizado, novosMinutos);
+    }
   }
 
   /**
@@ -740,6 +775,7 @@ export class LivrosService {
     };
 
     await this.guardarLivros([novo, ...this.livrosSignal()]);
+    void this.sincronizarLivroCloud(novo);
     return novo;
   }
 
@@ -898,6 +934,27 @@ export class LivrosService {
       return 'Classics';
     }
     return 'Romance';
+  }
+
+  private async sincronizarLivroCloud(livro: Livro, minutosHoje?: number): Promise<void> {
+    if (!this.auth.modoServidor()) {
+      return;
+    }
+
+    try {
+      await this.api.pedido(`/api/livros/${encodeURIComponent(livro.id)}`, {
+        metodo: 'PUT',
+        corpo: { livro },
+      });
+      if (typeof minutosHoje === 'number') {
+        await this.api.pedido('/api/perfil/minutos', {
+          metodo: 'PUT',
+          corpo: { minutosHoje },
+        });
+      }
+    } catch {
+      // Cache local já foi atualizada
+    }
   }
 
   private async guardarLivros(lista: Livro[]): Promise<void> {
