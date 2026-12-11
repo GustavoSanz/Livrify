@@ -160,6 +160,36 @@ function validarToken(req) {
   return dados?.sub ? String(dados.sub) : null;
 }
 
+async function autenticarOuCriarUtilizadorGoogle(db, { subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
+  const busca = await db.query(
+    'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE google_sub = $1 OR email = $2 LIMIT 1',
+    [subGoogle, emailGoogle],
+  );
+
+  let user = busca.rows[0];
+  if (!user) {
+    const inserido = await db.query(
+      `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, nome, email, minutos_hoje`,
+      [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
+    );
+    user = inserido.rows[0];
+  } else {
+    const atualizado = await db.query(
+      `UPDATE public.utilizadores
+       SET google_sub = COALESCE(google_sub, $1),
+           avatar_url = COALESCE($2, avatar_url),
+           atualizado_em = now()
+       WHERE id = $3
+       RETURNING id, nome, email, minutos_hoje`,
+      [subGoogle, avatarGoogle, user.id],
+    );
+    user = atualizado.rows[0];
+  }
+  return user;
+}
+
 function responderHtml(res, status, html) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.writeHead(status);
@@ -725,6 +755,71 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     return true;
   }
 
+  if (rota === '/api/auth/google/config' && req.method === 'GET') {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      responderJson(res, 503, { erro: 'GOOGLE_CLIENT_ID não configurado no .env.' });
+      return true;
+    }
+    responderJson(res, 200, { clientId });
+    return true;
+  }
+
+  if (rota === '/api/auth/google/token' && req.method === 'POST') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      responderJson(res, 503, { erro: 'GOOGLE_CLIENT_ID não configurado no .env.' });
+      return true;
+    }
+
+    const { idToken } = await lerCorpoJson(req);
+    if (!idToken || typeof idToken !== 'string') {
+      responderJson(res, 400, { erro: 'idToken em falta.' });
+      return true;
+    }
+
+    const infoRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { signal: AbortSignal.timeout(10000) },
+    );
+    const info = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok || info?.aud !== clientId || info?.email_verified !== 'true') {
+      responderJson(res, 401, { erro: 'Token Google inválido ou não corresponde a este projeto.' });
+      return true;
+    }
+
+    const emailGoogle = String(info.email || '').trim().toLowerCase();
+    const subGoogle = String(info.sub || '').trim();
+    const nomeGoogle = String(info.name || emailGoogle.split('@')[0] || 'Leitor Livrify').trim();
+    const avatarGoogle = typeof info.picture === 'string' ? info.picture : null;
+
+    if (!emailGoogle || !subGoogle) {
+      responderJson(res, 400, { erro: 'Perfil Google incompleto.' });
+      return true;
+    }
+
+    const user = await autenticarOuCriarUtilizadorGoogle(db, {
+      subGoogle,
+      emailGoogle,
+      nomeGoogle,
+      avatarGoogle,
+    });
+
+    responderJson(res, 200, {
+      token: criarToken(user.id),
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
   if (rota === '/api/auth/google/callback' && req.method === 'GET') {
     const db = exigirPool(res);
     if (!db) return true;
@@ -785,32 +880,12 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       return true;
     }
 
-    let busca = await db.query(
-      'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE google_sub = $1 OR email = $2 LIMIT 1',
-      [subGoogle, emailGoogle],
-    );
-
-    let user = busca.rows[0];
-    if (!user) {
-      const inserido = await db.query(
-        `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, nome, email, minutos_hoje`,
-        [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
-      );
-      user = inserido.rows[0];
-    } else {
-      const atualizado = await db.query(
-        `UPDATE public.utilizadores
-         SET google_sub = COALESCE(google_sub, $1),
-             avatar_url = COALESCE($2, avatar_url),
-             atualizado_em = now()
-         WHERE id = $3
-         RETURNING id, nome, email, minutos_hoje`,
-        [subGoogle, avatarGoogle, user.id],
-      );
-      user = atualizado.rows[0];
-    }
+    const user = await autenticarOuCriarUtilizadorGoogle(db, {
+      subGoogle,
+      emailGoogle,
+      nomeGoogle,
+      avatarGoogle,
+    });
 
     const livrifyToken = criarToken(user.id);
     if (state.origem === 'android') {
@@ -1203,6 +1278,30 @@ const servidor = http.createServer(async (req, res) => {
   }
 });
 
+async function garantirMigracoesPostgres() {
+  if (!pool) return;
+  try {
+    await pool.query(`
+      ALTER TABLE IF EXISTS public.utilizadores
+        ALTER COLUMN password_hash DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS google_sub text UNIQUE,
+        ADD COLUMN IF NOT EXISTS avatar_url text;
+
+      CREATE TABLE IF NOT EXISTS public.app_versoes (
+        version_code integer PRIMARY KEY,
+        version_name text NOT NULL,
+        apk_url text NOT NULL,
+        changelog text[] NOT NULL DEFAULT '{}',
+        obrigatoria boolean NOT NULL DEFAULT false,
+        criado_em timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+  } catch (erro) {
+    console.warn('Aviso ao validar colunas PostgreSQL:', erro instanceof Error ? erro.message : erro);
+  }
+}
+
 servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`Servidor Livrify (PostgreSQL + Livros + TTS) ativo em http://127.0.0.1:${PORTA}`);
+  void garantirMigracoesPostgres();
 });

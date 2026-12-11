@@ -1,10 +1,20 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Utilizador } from '../models/utilizador.model';
 import { ApiServidorService } from './api-servidor.service';
 import { StorageService } from './storage.service';
+
+interface GoogleAuthLivrifyPlugin {
+  entrar(opcoes: { clientId: string }): Promise<{
+    idToken: string;
+    email?: string;
+    nome?: string;
+  }>;
+}
+
+const GoogleAuthLivrify = registerPlugin<GoogleAuthLivrifyPlugin>('GoogleAuthLivrify');
 
 const CHAVE_UTILIZADORES = 'utilizadores';
 const CHAVE_SESSAO = 'sessao';
@@ -155,6 +165,36 @@ export class AuthService {
 
   async entrarComGoogle(): Promise<void> {
     await this.api.verificarEstado();
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { clientId } = await this.api.pedido<{ clientId: string }>('/api/auth/google/config');
+        const cred = await GoogleAuthLivrify.entrar({ clientId });
+        const res = await this.api.pedido<RespostaAuth>('/api/auth/google/token', {
+          metodo: 'POST',
+          corpo: { idToken: cred.idToken },
+        });
+        if (res.token) {
+          await this.api.guardarToken(res.token);
+        }
+        await this.storage.remover(CHAVE_SESSAO);
+        this.utilizadorSignal.set({
+          id: res.utilizador.id,
+          nome: res.utilizador.nome,
+          email: res.utilizador.email,
+          password: '',
+        });
+        this.modoServidorSignal.set(true);
+        return;
+      } catch (erro) {
+        const msg = erro instanceof Error ? erro.message : '';
+        if (msg.includes('CANCELADO')) {
+          throw new Error('Autenticação Google cancelada.');
+        }
+        // Se Credential Manager não estiver disponível no dispositivo, cai para o fluxo Browser abaixo
+      }
+    }
+
     const origem = Capacitor.isNativePlatform() ? 'android' : 'web';
     const callbackBase = encodeURIComponent(this.api.urlAtivo());
     const { url } = await this.api.pedido<{ url: string }>(
