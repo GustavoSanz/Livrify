@@ -117,23 +117,15 @@ function verificarPassword(password, guardado) {
   return crypto.timingSafeEqual(calculado, original);
 }
 
-function criarToken(userId) {
-  const payload = Buffer.from(
-    JSON.stringify({
-      sub: userId,
-      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    }),
-  ).toString('base64url');
+function assinarPayload(obj) {
+  const payload = Buffer.from(JSON.stringify(obj)).toString('base64url');
   const assinatura = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
   return `${payload}.${assinatura}`;
 }
 
-function validarToken(req) {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+function verificarPayloadAssinado(token) {
   if (!token) return null;
-
-  const [payloadB64, assinatura] = token.split('.');
+  const [payloadB64, assinatura] = String(token).split('.');
   if (!payloadB64 || !assinatura) return null;
 
   const esperada = crypto.createHmac('sha256', AUTH_SECRET).update(payloadB64).digest('base64url');
@@ -145,13 +137,33 @@ function validarToken(req) {
 
   try {
     const dados = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (!dados?.sub || typeof dados.exp !== 'number' || dados.exp < Date.now()) {
+    if (typeof dados?.exp === 'number' && dados.exp < Date.now()) {
       return null;
     }
-    return String(dados.sub);
+    return dados;
   } catch {
     return null;
   }
+}
+
+function criarToken(userId) {
+  return assinarPayload({
+    sub: userId,
+    exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+  });
+}
+
+function validarToken(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const dados = verificarPayloadAssinado(token);
+  return dados?.sub ? String(dados.sub) : null;
+}
+
+function responderHtml(res, status, html) {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.writeHead(status);
+  res.end(html);
 }
 
 function exigirPool(res) {
@@ -535,7 +547,7 @@ async function obterUltimaVersaoAtualizacao() {
   return candidatas[0];
 }
 
-async function tratarApiPostgres(req, res, rota) {
+async function tratarApiPostgres(req, res, rota, urlPedido) {
   if (rota === '/api/atualizacoes/ultima' && req.method === 'GET') {
     const ultima = await obterUltimaVersaoAtualizacao();
     responderJson(res, 200, ultima ? { disponivel: true, ...ultima } : { disponivel: false });
@@ -646,6 +658,10 @@ async function tratarApiPostgres(req, res, rota) {
       [emailLimpo],
     );
     const user = busca.rows[0];
+    if (user && !user.password_hash) {
+      responderJson(res, 401, { erro: 'Esta conta usa início de sessão com Google.' });
+      return true;
+    }
     if (!user || !verificarPassword(pass, user.password_hash)) {
       responderJson(res, 401, { erro: 'Email ou palavra-passe incorretos.' });
       return true;
@@ -660,6 +676,176 @@ async function tratarApiPostgres(req, res, rota) {
         minutosHoje: user.minutos_hoje,
       },
     });
+    return true;
+  }
+
+  if (rota === '/api/auth/google/iniciar' && req.method === 'GET') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) {
+      responderJson(res, 503, {
+        erro: 'Google OAuth ainda não configurado no .env (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET).',
+      });
+      return true;
+    }
+
+    const origem = urlPedido.searchParams.get('origem') === 'android' ? 'android' : 'web';
+    const callbackBaseParam = (urlPedido.searchParams.get('callbackBase') || '').trim().replace(/\/+$/, '');
+    const callbackPermitido = /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|gustavosanz\.taila8ef3d\.ts\.net\/livros)$/i.test(callbackBaseParam)
+      ? `${callbackBaseParam}/api/auth/google/callback`
+      : '';
+
+    const redirectUri =
+      (process.env.GOOGLE_REDIRECT_URI || '').trim() ||
+      callbackPermitido ||
+      'https://gustavosanz.taila8ef3d.ts.net/livros/api/auth/google/callback';
+
+    const state = assinarPayload({
+      origem,
+      redirectUri,
+      nonce: crypto.randomBytes(12).toString('hex'),
+      exp: Date.now() + 10 * 60 * 1000,
+    });
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      prompt: 'select_account',
+      state,
+    });
+
+    responderJson(res, 200, {
+      url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+    });
+    return true;
+  }
+
+  if (rota === '/api/auth/google/callback' && req.method === 'GET') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const erroGoogle = urlPedido.searchParams.get('error');
+    const code = urlPedido.searchParams.get('code');
+    const stateRaw = urlPedido.searchParams.get('state');
+    const state = verificarPayloadAssinado(stateRaw);
+
+    if (erroGoogle || !code || !state?.redirectUri) {
+      responderHtml(
+        res,
+        400,
+        '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:3rem;background:#f7efe3;color:#382e21"><h2>Autenticação cancelada</h2><p>Podes fechar esta janela e tentar novamente na Livrify.</p></body>',
+      );
+      return true;
+    }
+
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) {
+      responderHtml(res, 503, '<p>Google OAuth não configurado.</p>');
+      return true;
+    }
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: String(state.redirectUri),
+        grant_type: 'authorization_code',
+      }),
+    });
+    const tokenDados = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tokenDados?.access_token) {
+      responderHtml(
+        res,
+        400,
+        '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:3rem;background:#f7efe3;color:#382e21"><h2>Falha ao validar conta Google</h2><p>Confirma o Redirect URI na Google Cloud Console.</p></body>',
+      );
+      return true;
+    }
+
+    const perfilRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokenDados.access_token}` },
+    });
+    const perfil = await perfilRes.json().catch(() => ({}));
+    const emailGoogle = String(perfil?.email || '').trim().toLowerCase();
+    const subGoogle = String(perfil?.sub || '').trim();
+    const nomeGoogle = String(perfil?.name || emailGoogle.split('@')[0] || 'Leitor Livrify').trim();
+    const avatarGoogle = typeof perfil?.picture === 'string' ? perfil.picture : null;
+
+    if (!emailGoogle || !subGoogle) {
+      responderHtml(res, 400, '<p>Não foi possível obter o email da conta Google.</p>');
+      return true;
+    }
+
+    let busca = await db.query(
+      'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE google_sub = $1 OR email = $2 LIMIT 1',
+      [subGoogle, emailGoogle],
+    );
+
+    let user = busca.rows[0];
+    if (!user) {
+      const inserido = await db.query(
+        `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, nome, email, minutos_hoje`,
+        [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
+      );
+      user = inserido.rows[0];
+    } else {
+      const atualizado = await db.query(
+        `UPDATE public.utilizadores
+         SET google_sub = COALESCE(google_sub, $1),
+             avatar_url = COALESCE($2, avatar_url),
+             atualizado_em = now()
+         WHERE id = $3
+         RETURNING id, nome, email, minutos_hoje`,
+        [subGoogle, avatarGoogle, user.id],
+      );
+      user = atualizado.rows[0];
+    }
+
+    const livrifyToken = criarToken(user.id);
+    if (state.origem === 'android') {
+      const deepLink = `pt.livrify.virtualbooks.app://oauth-callback?token=${encodeURIComponent(livrifyToken)}`;
+      responderHtml(
+        res,
+        200,
+        `<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Livrify — Sessão Google</title></head>
+<body style="font-family:sans-serif;text-align:center;padding:3rem 1.5rem;background:#f7efe3;color:#382e21;">
+  <h1 style="font-family:serif;font-size:2.4rem;margin-bottom:.5rem;">livrify</h1>
+  <p>Sessão iniciada como <strong>${nomeGoogle.replace(/[<>&]/g, '')}</strong>!</p>
+  <p><a href="${deepLink}" style="display:inline-block;margin-top:1rem;padding:.9rem 1.8rem;border-radius:999px;background:#382e21;color:#fff;text-decoration:none;font-weight:600;">Voltar à Livrify</a></p>
+  <script>window.location.replace(${JSON.stringify(deepLink)});</script>
+</body></html>`,
+      );
+      return true;
+    }
+
+    responderHtml(
+      res,
+      200,
+      `<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><title>Livrify — Google</title></head>
+<body style="font-family:sans-serif;text-align:center;padding:3rem;background:#f7efe3;color:#382e21;">
+  <p>A concluir início de sessão...</p>
+  <script>
+    if (window.opener) {
+      window.opener.postMessage({ tipo: 'livrify-google-auth', token: ${JSON.stringify(livrifyToken)} }, '*');
+      window.close();
+    }
+  </script>
+</body></html>`,
+    );
     return true;
   }
 
@@ -871,7 +1057,7 @@ const servidor = http.createServer(async (req, res) => {
 
   try {
     if (rota.startsWith('/api/')) {
-      const tratada = await tratarApiPostgres(req, res, rota);
+      const tratada = await tratarApiPostgres(req, res, rota, urlPedido);
       if (tratada) return;
     }
 

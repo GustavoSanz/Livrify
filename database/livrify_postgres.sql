@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS public.utilizadores (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   nome text NOT NULL,
   email text NOT NULL UNIQUE,
-  password_hash text NOT NULL,
+  password_hash text,
+  google_sub text UNIQUE,
+  avatar_url text,
   minutos_hoje integer NOT NULL DEFAULT 34,
   criado_em timestamptz NOT NULL DEFAULT now(),
   atualizado_em timestamptz NOT NULL DEFAULT now()

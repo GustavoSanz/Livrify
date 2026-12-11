@@ -1,4 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { Utilizador } from '../models/utilizador.model';
 import { ApiServidorService } from './api-servidor.service';
 import { StorageService } from './storage.service';
@@ -150,6 +153,30 @@ export class AuthService {
     await this.abrirSessaoLocal(encontrado);
   }
 
+  async entrarComGoogle(): Promise<void> {
+    await this.api.verificarEstado();
+    const origem = Capacitor.isNativePlatform() ? 'android' : 'web';
+    const callbackBase = encodeURIComponent(this.api.urlAtivo());
+    const { url } = await this.api.pedido<{ url: string }>(
+      `/api/auth/google/iniciar?origem=${origem}&callbackBase=${callbackBase}`,
+    );
+
+    const token = Capacitor.isNativePlatform()
+      ? await this.aguardarGoogleAndroid(url)
+      : await this.aguardarGoogleWeb(url);
+
+    await this.api.guardarToken(token);
+    const res = await this.api.pedido<RespostaAuth>('/api/auth/sessao');
+    await this.storage.remover(CHAVE_SESSAO);
+    this.utilizadorSignal.set({
+      id: res.utilizador.id,
+      nome: res.utilizador.nome,
+      email: res.utilizador.email,
+      password: '',
+    });
+    this.modoServidorSignal.set(true);
+  }
+
   async sair(): Promise<void> {
     await Promise.all([this.api.guardarToken(null), this.storage.remover(CHAVE_SESSAO)]);
     this.modoServidorSignal.set(false);
@@ -188,5 +215,90 @@ export class AuthService {
     await this.storage.guardar(CHAVE_SESSAO, utilizador.id);
     this.modoServidorSignal.set(false);
     this.utilizadorSignal.set(utilizador);
+  }
+
+  private aguardarGoogleAndroid(url: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let concluido = false;
+      const limpar = async () => {
+        await Promise.allSettled([
+          subUrl.then((h) => h.remove()),
+          subFecho.then((h) => h.remove()),
+        ]);
+      };
+
+      const subUrl = App.addListener('appUrlOpen', async (event) => {
+        if (concluido || !event.url.startsWith('pt.livrify.virtualbooks.app://oauth-callback')) {
+          return;
+        }
+        concluido = true;
+        await limpar();
+        void Browser.close().catch(() => undefined);
+
+        try {
+          const parsed = new URL(event.url);
+          const token = parsed.searchParams.get('token');
+          if (!token) {
+            reject(new Error('Autenticação Google cancelada.'));
+            return;
+          }
+          resolve(token);
+        } catch {
+          reject(new Error('Resposta inválida do Google OAuth.'));
+        }
+      });
+
+      const subFecho = Browser.addListener('browserFinished', async () => {
+        setTimeout(async () => {
+          if (concluido) return;
+          concluido = true;
+          await limpar();
+          reject(new Error('Autenticação Google cancelada.'));
+        }, 500);
+      });
+
+      void Browser.open({ url }).catch(async (erro) => {
+        if (concluido) return;
+        concluido = true;
+        await limpar();
+        reject(erro instanceof Error ? erro : new Error('Não foi possível abrir o navegador.'));
+      });
+    });
+  }
+
+  private aguardarGoogleWeb(url: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const popup = window.open(url, 'livrify-google-oauth', 'width=520,height=640');
+      if (!popup) {
+        reject(new Error('O navegador bloqueou a janela do Google. Permite popups para continuar.'));
+        return;
+      }
+
+      let concluido = false;
+      const onMessage = (event: MessageEvent) => {
+        if (concluido) return;
+        const dados = event.data as { tipo?: string; token?: string } | null;
+        if (dados?.tipo === 'livrify-google-auth' && typeof dados.token === 'string') {
+          concluido = true;
+          limpar();
+          resolve(dados.token);
+        }
+      };
+
+      const checkFecho = setInterval(() => {
+        if (!concluido && popup.closed) {
+          concluido = true;
+          limpar();
+          reject(new Error('Janela de autenticação Google fechada.'));
+        }
+      }, 450);
+
+      const limpar = () => {
+        window.removeEventListener('message', onMessage);
+        clearInterval(checkFecho);
+      };
+
+      window.addEventListener('message', onMessage);
+    });
   }
 }

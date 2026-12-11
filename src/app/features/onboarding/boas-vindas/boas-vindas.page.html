@@ -1,25 +1,41 @@
 <ion-content [fullscreen]="true">
-  <div class="boas-vindas-ecra">
-    <img
-      src="assets/images/boas-vindas-bg.png"
-      alt="Livros abertos com flores e uma vela"
-      class="boas-vindas-fundo"
-    />
+  <div
+    class="onboarding-ecra"
+    (touchstart)="aoIniciarToque($event)"
+    (touchend)="aoTerminarToque($event)"
+  >
+    <img [src]="slideAtual().imagem" [alt]="slideAtual().alt" class="onboarding-bg" />
+    <div class="onboarding-gradiente" aria-hidden="true"></div>
 
-    <header class="boas-vindas-topo">
-      <span class="livrify-marca marca">livrify</span>
-      <span class="submarca">• Livraria Virtual •</span>
+    <header class="onboarding-topo">
+      <span class="onboarding-pilula-marca">livrify</span>
+      @if (indice() < slides.length - 1) {
+        <button type="button" class="onboarding-saltar" (click)="concluir()">Saltar</button>
+      }
     </header>
 
-    <section class="boas-vindas-cartao">
-      <h1 class="livrify-marca titulo">Explore the world of books</h1>
-      <p class="descricao">
-        Descobre histórias, lê no teu ritmo e guarda os teus destaques e notas no TextBook.
-      </p>
+    <section class="onboarding-rodape">
+      <h1 class="onboarding-titulo">
+        {{ slideAtual().tituloLinha1 }}<br />{{ slideAtual().tituloLinha2 }}
+      </h1>
 
-      <ion-button expand="block" shape="round" class="botao-comecar" (click)="comecar()">
+      <p class="onboarding-descricao">{{ slideAtual().descricao }}</p>
+
+      <div class="onboarding-indicadores" role="tablist" aria-label="Passos de introdução">
+        @for (item of slides; track $index) {
+          <button
+            type="button"
+            [class.ativo]="indice() === $index"
+            (click)="selecionarSlide($index)"
+            [attr.aria-label]="'Slide ' + ($index + 1)"
+            [attr.aria-selected]="indice() === $index"
+          ></button>
+        }
+      </div>
+
+      <button type="button" class="onboarding-botao" (click)="avancarOuComecar()">
         Start reading
-      </ion-button>
+      </button>
     </section>
   </div>
 </ion-content>

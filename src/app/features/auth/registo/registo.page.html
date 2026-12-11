@@ -1,59 +1,85 @@
-<ion-content class="livrify-fundo ion-padding">
-  <main class="conteudo-estreito livrify-cartao" style="margin-block-start: 2rem">
-    <h1 class="livrify-marca" style="font-size: 2.2rem; margin-block-start: 0">livrify</h1>
-    <h2>Criar conta</h2>
+<ion-content class="auth-claro-fundo" [fullscreen]="true">
+  <main class="auth-claro-envoltorio">
+    <header class="auth-topo">
+      <button type="button" class="auth-voltar-btn" routerLink="/auth" aria-label="Voltar">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      </button>
+      <h1 class="auth-marca-topo">livrify</h1>
+    </header>
+
+    <div class="auth-cabecalho-form">
+      <h2>Create an<br />Account</h2>
+      <img src="assets/images/auth-livrinho.png" alt="" class="auth-livrinho-badge" aria-hidden="true" />
+    </div>
 
     <form [formGroup]="formulario" (ngSubmit)="registar()" novalidate>
-      <div class="campo">
-        <ion-input
-          label="Nome"
-          labelPlacement="stacked"
-          fill="outline"
+      <div class="auth-campo-claro">
+        <label for="reg-nome">User name</label>
+        <input
+          id="reg-nome"
+          type="text"
           autocomplete="name"
+          placeholder="O teu nome"
           formControlName="nome"
           [attr.aria-invalid]="erro('nome') ? 'true' : 'false'"
-        ></ion-input>
+        />
         @if (erro('nome'); as mensagem) {
           <ion-note color="danger">{{ mensagem }}</ion-note>
         }
       </div>
 
-      <div class="campo">
-        <ion-input
-          label="Email"
-          labelPlacement="stacked"
+      <div class="auth-campo-claro">
+        <label for="reg-email">Email</label>
+        <input
+          id="reg-email"
           type="email"
-          fill="outline"
           autocomplete="email"
+          placeholder="nome@exemplo.com"
           formControlName="email"
           [attr.aria-invalid]="erro('email') ? 'true' : 'false'"
-        ></ion-input>
+        />
         @if (erro('email'); as mensagem) {
           <ion-note color="danger">{{ mensagem }}</ion-note>
         }
       </div>
 
-      <div class="campo">
-        <ion-input
-          label="Palavra-passe (mínimo 6 caracteres)"
-          labelPlacement="stacked"
+      <div class="auth-campo-claro">
+        <label for="reg-pass">Password</label>
+        <input
+          id="reg-pass"
           type="password"
-          fill="outline"
           autocomplete="new-password"
+          placeholder="Mínimo 6 caracteres"
           formControlName="password"
           [attr.aria-invalid]="erro('password') ? 'true' : 'false'"
-        ></ion-input>
+        />
         @if (erro('password'); as mensagem) {
           <ion-note color="danger">{{ mensagem }}</ion-note>
         }
       </div>
 
-      <div class="acoes">
-        <ion-button type="submit" shape="round">Criar conta</ion-button>
-        <ion-button type="button" fill="outline" shape="round" routerLink="/login" routerDirection="back">
-          Já tenho conta
-        </ion-button>
+      <div class="auth-campo-claro">
+        <label for="reg-confirm">Confirm Password</label>
+        <input
+          id="reg-confirm"
+          type="password"
+          autocomplete="new-password"
+          placeholder="Repete a password"
+          formControlName="confirmPassword"
+          [attr.aria-invalid]="erro('confirmPassword') ? 'true' : 'false'"
+        />
+        @if (erro('confirmPassword'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
       </div>
+
+      <button type="submit" class="auth-btn-escuro" [disabled]="aRegistar()">
+        {{ aRegistar() ? 'A criar conta...' : 'Create Account' }}
+      </button>
     </form>
+
+    <button type="button" class="auth-link-alternar" routerLink="/login">
+      Or sign in
+    </button>
   </main>
 </ion-content>

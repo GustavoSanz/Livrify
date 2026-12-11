@@ -142,6 +142,6 @@ export class PerfilPage {
 
   async terminarSessao(): Promise<void> {
     await this.auth.sair();
-    await this.router.navigateByUrl('/login', { replaceUrl: true });
+    await this.router.navigateByUrl('/auth', { replaceUrl: true });
   }
 }

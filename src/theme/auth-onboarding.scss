@@ -1,0 +1,420 @@
+/* ============================================================================
+ * Ecrãs de Onboarding (3 slides) e Autenticação (Figma TP2_SMINT)
+ * ========================================================================== */
+
+.onboarding-ecra {
+  position: relative;
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  background: #231b12;
+  color: #ffffff;
+}
+
+.onboarding-bg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  transition: opacity 0.35s ease;
+}
+
+.onboarding-gradiente {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 62%;
+  background: linear-gradient(
+    180deg,
+    rgb(56 46 33 / 0) 0%,
+    rgb(56 46 33 / 0.92) 22%,
+    rgb(22 16 10 / 0.88) 78%,
+    rgb(10 7 4 / 0.94) 100%
+  );
+  pointer-events: none;
+}
+
+.onboarding-topo {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block-start: max(2.25rem, calc(env(safe-area-inset-top) + 0.85rem));
+  padding-inline: 1.5rem;
+}
+
+.onboarding-pilula-marca {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 152px;
+  block-size: 40px;
+  padding-inline: 1.25rem;
+  border-radius: 7px;
+  background: rgb(171 148 117 / 0.68);
+  backdrop-filter: blur(4px);
+  color: #ffffff;
+  font-family: 'Italiana', serif;
+  font-size: 2rem;
+  line-height: 1;
+  text-shadow: 0 3px 6px rgb(0 0 0 / 0.55);
+}
+
+.onboarding-saltar {
+  position: absolute;
+  inset-inline-end: 1.25rem;
+  inset-block-start: max(2.4rem, calc(env(safe-area-inset-top) + 1rem));
+  border: 0;
+  background: rgb(0 0 0 / 0.28);
+  color: rgb(255 255 255 / 0.9);
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onboarding-rodape {
+  position: relative;
+  z-index: 2;
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding: 0 1.75rem max(2.25rem, calc(env(safe-area-inset-bottom) + 1.5rem));
+}
+
+.onboarding-titulo {
+  margin: 0;
+  font-family: 'Italiana', serif;
+  font-size: clamp(2.2rem, 9vw, 2.95rem);
+  line-height: 1.08;
+  font-weight: 400;
+  color: #ffffff;
+}
+
+.onboarding-descricao {
+  margin: 1rem 0 1.35rem;
+  max-inline-size: 20rem;
+  font-family: 'Brygada 1918', Georgia, serif;
+  font-size: 1.05rem;
+  line-height: 1.4;
+  color: rgb(255 255 255 / 0.92);
+}
+
+.onboarding-indicadores {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-block-end: 1.5rem;
+
+  button {
+    border: 0;
+    padding: 0;
+    inline-size: 48px;
+    block-size: 4px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.36);
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+
+    &.ativo {
+      background: #ffffff;
+      transform: scaleY(1.15);
+    }
+  }
+}
+
+.onboarding-botao {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 54px;
+  border: 0;
+  border-radius: 999px;
+  background: #a58a64;
+  color: #ffffff;
+  font-family: 'Galada', 'Krub', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.28);
+
+  &:active {
+    background: #8f7553;
+    transform: scale(0.99);
+  }
+}
+
+/* --- Ecrãs claros de Auth (Hub, Join fellow readers, Create an Account) --- */
+
+.auth-claro-fundo {
+  --background: transparent;
+  background: linear-gradient(180deg, #fffdf9 0%, #f7efe4 68%, #e8d4b9 100%);
+  color: #231d15;
+}
+
+.auth-claro-envoltorio {
+  min-block-size: 100dvh;
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding: max(1.75rem, calc(env(safe-area-inset-top) + 0.75rem)) 1.5rem
+    max(2rem, calc(env(safe-area-inset-bottom) + 1rem));
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-topo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 46px;
+}
+
+.auth-voltar-btn {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: #d3c4af;
+  color: #231d15;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.auth-marca-topo {
+  margin: 0;
+  font-family: 'Italiana', serif;
+  font-size: 2.75rem;
+  line-height: 1;
+  color: #382e21;
+  font-weight: 400;
+}
+
+.auth-hub-palco {
+  position: relative;
+  margin-block: 1.75rem 1rem;
+  min-block-size: 320px;
+  display: grid;
+  place-items: center;
+}
+
+.auth-hub-livro {
+  position: relative;
+  z-index: 2;
+  inline-size: min(300px, 78vw);
+  block-size: auto;
+  pointer-events: none;
+}
+
+.auth-nuvem {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.92;
+
+  &.nuvem-dir-topo {
+    inline-size: 145px;
+    inset-inline-end: -10px;
+    inset-block-start: -8px;
+    transform: rotate(10.8deg);
+  }
+
+  &.nuvem-esq-meio {
+    inline-size: 92px;
+    inset-inline-start: -8px;
+    inset-block-start: 78px;
+    transform: rotate(-16.4deg);
+  }
+
+  &.nuvem-dir-baixo {
+    inline-size: 64px;
+    inset-inline-end: 16px;
+    inset-block-end: 6px;
+    transform: rotate(10.8deg);
+  }
+}
+
+.auth-hub-texto {
+  margin: 0.25rem auto 1.75rem;
+  max-inline-size: 21rem;
+  text-align: center;
+  font-family: 'Brygada 1918', Georgia, serif;
+  font-size: 1.15rem;
+  line-height: 1.38;
+  color: #16110b;
+}
+
+.auth-botoes-hub {
+  margin-block-start: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.auth-btn-escuro {
+  inline-size: 100%;
+  min-block-size: 54px;
+  border: 0;
+  border-radius: 999px;
+  background: #382e21;
+  color: #ffffff;
+  font-family: 'Krub', sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.auth-btn-bege {
+  inline-size: 100%;
+  min-block-size: 54px;
+  border: 0;
+  border-radius: 999px;
+  background: #d9cfc2;
+  color: #16110b;
+  font-family: 'Krub', sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.auth-cabecalho-form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block: 1.75rem 1.4rem;
+
+  h2 {
+    margin: 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-weight: 700;
+    font-size: clamp(2.1rem, 8.5vw, 2.75rem);
+    line-height: 1.05;
+    color: #3d2e1e;
+  }
+}
+
+.auth-livrinho-badge {
+  inline-size: 112px;
+  block-size: auto;
+  flex-shrink: 0;
+  transform: rotate(-9.2deg);
+  pointer-events: none;
+}
+
+.auth-campo-claro {
+  margin-block-end: 1rem;
+
+  label {
+    display: block;
+    margin-block-end: 0.35rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #231d15;
+  }
+
+  input {
+    inline-size: 100%;
+    block-size: 46px;
+    padding-inline: 0.95rem;
+    border-radius: 10px;
+    border: 1.25px solid #594a39;
+    background: #ffffff;
+    color: #231d15;
+    font-family: 'Krub', sans-serif;
+    font-size: 0.98rem;
+    outline: none;
+
+    &::placeholder {
+      color: #a9a29a;
+    }
+
+    &:focus {
+      border-color: #9e835e;
+      box-shadow: 0 0 0 3px rgb(158 131 94 / 0.22);
+    }
+  }
+}
+
+.auth-link-alternar {
+  display: block;
+  margin: 0.85rem auto 0;
+  border: 0;
+  background: transparent;
+  color: #2a2016;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: 0.98rem;
+  cursor: pointer;
+}
+
+.auth-divisor {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-block: 1.35rem 1rem;
+
+  span {
+    font-family: 'Italiana', serif;
+    font-size: 1.12rem;
+    color: #382e21;
+    white-space: nowrap;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    block-size: 1px;
+    background: #9e8f7d;
+  }
+}
+
+.auth-btn-google {
+  inline-size: 100%;
+  min-block-size: 54px;
+  border-radius: 999px;
+  border: 1.25px solid #382e21;
+  background: #d3c4af;
+  color: #1d1610;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  font-family: 'Krub', sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.auth-extras-discretos {
+  margin-block-start: 1.5rem;
+  text-align: center;
+}
+
+.auth-link-discreto {
+  border: 0;
+  background: transparent;
+  color: #6f6152;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+  margin-inline: 0.5rem;
+}

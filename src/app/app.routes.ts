@@ -8,6 +8,11 @@ export const routes: Routes = [
       import('./features/onboarding/boas-vindas/boas-vindas.page').then((m) => m.BoasVindasPage),
   },
   {
+    path: 'auth',
+    loadComponent: () =>
+      import('./features/auth/auth-hub/auth-hub.page').then((m) => m.AuthHubPage),
+  },
+  {
     path: 'login',
     loadComponent: () => import('./features/auth/login/login.page').then((m) => m.LoginPage),
   },

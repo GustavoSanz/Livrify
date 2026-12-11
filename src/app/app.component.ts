@@ -38,7 +38,7 @@ export class AppComponent {
       }
 
       const urlAtual = this.router.url.split('?')[0];
-      const ecrasRaiz = ['/tabs/inicio', '/login', '/boas-vindas'];
+      const ecrasRaiz = ['/tabs/inicio', '/auth', '/login', '/boas-vindas'];
 
       if (ecrasRaiz.includes(urlAtual)) {
         void App.exitApp();

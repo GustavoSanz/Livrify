@@ -1,61 +1,104 @@
-<ion-content class="livrify-fundo ion-padding">
-  <main class="conteudo-estreito livrify-cartao" style="margin-block-start: 2rem">
-    <h1 class="livrify-marca" style="font-size: 2.2rem; margin-block-start: 0">livrify</h1>
-    <h2>Entrar</h2>
-    <p>Usa a conta demo para experimentar: <strong>demo@ctesp.pt</strong> / <strong>demo1234</strong></p>
+<ion-content class="auth-claro-fundo" [fullscreen]="true">
+  <main class="auth-claro-envoltorio">
+    <header class="auth-topo">
+      <button type="button" class="auth-voltar-btn" routerLink="/auth" aria-label="Voltar">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      </button>
+      <h1 class="auth-marca-topo">livrify</h1>
+    </header>
+
+    <div class="auth-cabecalho-form">
+      <h2>Join fellow<br />readers</h2>
+      <img src="assets/images/auth-livrinho.png" alt="" class="auth-livrinho-badge" aria-hidden="true" />
+    </div>
 
     <form [formGroup]="formulario" (ngSubmit)="entrar()" novalidate>
-      <div class="campo">
-        <ion-input
-          label="Email"
-          labelPlacement="stacked"
+      <div class="auth-campo-claro">
+        <label for="login-email">Email</label>
+        <input
+          id="login-email"
           type="email"
-          fill="outline"
           autocomplete="email"
+          placeholder="nome@exemplo.com"
           formControlName="email"
           [attr.aria-invalid]="erro('email') ? 'true' : 'false'"
-        ></ion-input>
+        />
         @if (erro('email'); as mensagem) {
           <ion-note color="danger">{{ mensagem }}</ion-note>
         }
       </div>
 
-      <div class="campo">
-        <ion-input
-          label="Palavra-passe"
-          labelPlacement="stacked"
+      <div class="auth-campo-claro">
+        <label for="login-password">Password</label>
+        <input
+          id="login-password"
           type="password"
-          fill="outline"
           autocomplete="current-password"
+          placeholder="••••••••"
           formControlName="password"
           [attr.aria-invalid]="erro('password') ? 'true' : 'false'"
-        ></ion-input>
+        />
         @if (erro('password'); as mensagem) {
           <ion-note color="danger">{{ mensagem }}</ion-note>
         }
       </div>
 
-      <div class="acoes">
-        <ion-button type="submit" shape="round">Entrar</ion-button>
-        <ion-button type="button" fill="outline" shape="round" routerLink="/registo">Criar conta</ion-button>
-      </div>
+      <button type="submit" class="auth-btn-escuro" [disabled]="aEntrar()">
+        {{ aEntrar() ? 'Signing in...' : 'Sign in' }}
+      </button>
     </form>
 
-    <div style="margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--livrify-borda) 25%, transparent);">
-      <ion-button
-        fill="clear"
-        size="small"
+    <button type="button" class="auth-link-alternar" routerLink="/registo">
+      Or Create Account
+    </button>
+
+    <div class="auth-divisor">
+      <span>Or sign in with</span>
+    </div>
+
+    <button
+      type="button"
+      class="auth-btn-google"
+      [disabled]="aEntrarGoogle()"
+      (click)="entrarComGoogle()"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="#4285F4"
+          d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+        />
+      </svg>
+      {{ aEntrarGoogle() ? 'A abrir Google...' : 'Google' }}
+    </button>
+
+    <div class="auth-extras-discretos">
+      <button type="button" class="auth-link-discreto" (click)="entrarDemo()">
+        Entrar em Demo
+      </button>
+      <button
         type="button"
+        class="auth-link-discreto"
         (click)="mostrarConfigServidor.set(!mostrarConfigServidor())"
       >
-        <ion-icon slot="start" name="server-outline"></ion-icon>
-        {{ api.postgresLigado() ? 'PostgreSQL: Ligado' : 'PostgreSQL: Offline (Modo Local)' }}
-      </ion-button>
+        {{ api.postgresLigado() ? 'PostgreSQL: Ligado' : 'PostgreSQL: Offline' }}
+      </button>
 
       @if (mostrarConfigServidor()) {
-        <div class="estudio-chave-box" style="margin-top: 0.5rem;">
+        <div class="estudio-chave-box" style="margin-top: 0.75rem; text-align: left;">
           <p>
-            Endereço do servidor API (<strong>iniciar-ollama.bat</strong>):
+            Servidor API (<strong>iniciar-ollama.bat</strong>):
             @if (api.erroLigacao(); as erro) {
               <br /><span>{{ erro }}</span>
             }

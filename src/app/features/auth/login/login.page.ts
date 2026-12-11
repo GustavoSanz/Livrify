@@ -3,7 +3,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon, IonInput, IonNote } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { serverOutline } from 'ionicons/icons';
+import { arrowBackOutline } from 'ionicons/icons';
 import { ApiServidorService } from '../../../core/services/api-servidor.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { FeedbackService } from '../../../core/services/feedback.service';
@@ -32,6 +32,8 @@ export class LoginPage {
 
   readonly mostrarConfigServidor = signal(false);
   readonly urlServidor = signal('');
+  readonly aEntrarGoogle = signal(false);
+  readonly aEntrar = signal(false);
 
   readonly formulario = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -39,7 +41,7 @@ export class LoginPage {
   });
 
   constructor() {
-    addIcons({ serverOutline });
+    addIcons({ arrowBackOutline });
   }
 
   async ionViewWillEnter(): Promise<void> {
@@ -48,13 +50,13 @@ export class LoginPage {
   }
 
   erro(campo: 'email' | 'password'): string {
-    return mensagemErro(this.formulario.controls[campo], campo === 'email' ? 'Email' : 'Palavra-passe');
+    return mensagemErro(this.formulario.controls[campo], campo === 'email' ? 'Email' : 'Password');
   }
 
   async guardarServidor(): Promise<void> {
     await this.api.definirUrl(this.urlServidor());
     if (this.api.postgresLigado()) {
-      await this.feedback.sucesso('PostgreSQL ligado! Já podes criar conta ou entrar.');
+      await this.feedback.sucesso('PostgreSQL ligado! Já podes entrar.');
       this.mostrarConfigServidor.set(false);
     } else {
       await this.feedback.erro(
@@ -70,11 +72,34 @@ export class LoginPage {
     }
 
     const { email, password } = this.formulario.getRawValue();
+    this.aEntrar.set(true);
     try {
       await this.auth.entrar(email, password);
       await this.router.navigateByUrl('/tabs', { replaceUrl: true });
     } catch (e) {
       await this.feedback.erro(e instanceof Error ? e.message : 'Não foi possível iniciar sessão.');
+    } finally {
+      this.aEntrar.set(false);
     }
+  }
+
+  async entrarComGoogle(): Promise<void> {
+    this.aEntrarGoogle.set(true);
+    try {
+      await this.auth.entrarComGoogle();
+      await this.feedback.sucesso('Sessão iniciada com Google!');
+      await this.router.navigateByUrl('/tabs', { replaceUrl: true });
+    } catch (e) {
+      await this.feedback.erro(
+        e instanceof Error ? e.message : 'Não foi possível iniciar sessão com Google.',
+      );
+    } finally {
+      this.aEntrarGoogle.set(false);
+    }
+  }
+
+  async entrarDemo(): Promise<void> {
+    this.formulario.setValue({ email: 'demo@ctesp.pt', password: 'demo1234' });
+    await this.entrar();
   }
 }
