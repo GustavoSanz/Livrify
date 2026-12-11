@@ -1,0 +1,24 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/perfil" text="Voltar"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Editar nome</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding">
+  <form class="conteudo-estreito livrify-cartao" [formGroup]="formulario" (ngSubmit)="guardar()" novalidate>
+    <div class="campo">
+      <ion-input label="Nome" labelPlacement="stacked" fill="outline" formControlName="nome"></ion-input>
+      @if (erro(); as mensagem) {
+        <ion-note color="danger">{{ mensagem }}</ion-note>
+      }
+    </div>
+
+    <div class="acoes">
+      <ion-button type="submit" shape="round">Guardar</ion-button>
+      <ion-button fill="outline" shape="round" color="medium" routerLink="/perfil" routerDirection="back">Cancelar</ion-button>
+    </div>
+  </form>
+</ion-content>

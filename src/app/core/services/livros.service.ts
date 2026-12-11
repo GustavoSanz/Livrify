@@ -1,0 +1,917 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import {
+  AutorResumo,
+  CapituloLivro,
+  CategoriaLivro,
+  Livro,
+  ResultadoApiLivro,
+} from '../models/livro.model';
+import { AuthService } from './auth.service';
+import { StorageService } from './storage.service';
+
+const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
+const PROXY_FUNNEL = 'https://gustavosanz.taila8ef3d.ts.net/livros';
+const PROXY_LOCAL = 'http://localhost:11435';
+
+interface OpenLibraryDoc {
+  key?: string;
+  title?: string;
+  author_name?: string[];
+  first_publish_year?: number;
+  cover_i?: number;
+  subject?: string[];
+  first_sentence?: string[] | string;
+  number_of_pages_median?: number;
+  ia?: string[];
+  ebook_access?: string;
+}
+
+interface OpenLibraryResposta {
+  docs?: OpenLibraryDoc[];
+}
+
+interface GutendexLivro {
+  id: number;
+  title?: string;
+  authors?: { name?: string; birth_year?: number | null }[];
+  subjects?: string[];
+  formats?: Record<string, string>;
+}
+
+interface GutendexResposta {
+  results?: GutendexLivro[];
+}
+
+interface ArchiveMetadata {
+  files?: { name?: string }[];
+}
+
+const CATALOGO_INICIAL: Livro[] = [
+  {
+    id: 'lets-do-everything',
+    titulo: "Let's Do Everything and Nothing",
+    autor: 'Julia Kou',
+    categoria: 'Romance',
+    anoPublicado: '2022',
+    formato: 'EPUB',
+    tamanho: '286 kb',
+    sinopse:
+      'A história acompanha uma mãe e a sua filha pequena ao longo de grandes aventuras ao ar livre e de momentos calmos em casa, celebrando o afeto, a imaginação e a importância de estarem juntas.',
+    capaUrl: 'assets/images/capa-lets-do.png',
+    totalPaginas: 223,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'Hoje',
+    ultimaLeituraEm: '2026-11-27T10:00:00.000Z',
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: "Let's Do Everything and Nothing",
+        subtitulo: 'A story of a mom and her daughter',
+        paragrafos: [
+          'A história acompanha uma mãe e a sua filha pequena ao longo de grandes aventuras ao ar livre e de momentos calmos em casa.',
+          'Nas manhãs de sol, caminhavam juntas pelos trilhos perto do mar, descobrindo conchas, nuvens com formas estranhas e histórias inventadas no momento.',
+          'Mesmo nos dias de chuva, a sala transformava-se num refúgio de livros abertos, chá quente e páginas sublinhadas com calma.',
+          'Entre o fazer tudo e o não fazer nada, perceberam que o tempo partilhado era sempre o capítulo mais valioso do dia.',
+        ],
+      },
+      {
+        numero: 2,
+        titulo: 'Pequenos Grandes Momentos',
+        subtitulo: 'A story of a mom and her daughter',
+        paragrafos: [
+          'Ao entardecer, abriam o caderno de apontamentos para guardar frases soltas, desenhos e memórias da semana.',
+          'Cada página lembrava-lhes que crescer não significa ter pressa, mas sim aprender a reparar no que importa.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'home-home',
+    titulo: 'Home Home',
+    autor: 'Julia Kou',
+    categoria: 'Romance',
+    anoPublicado: '2021',
+    formato: 'EPUB',
+    tamanho: '310 kb',
+    sinopse:
+      'Um romance intimista sobre raízes, pertença e as pontes emocionais que construímos entre dois lugares que chamamos de casa.',
+    capaUrl: 'assets/images/capa-home-home.png',
+    totalPaginas: 256,
+    paginaAtual: 42,
+    descarregado: true,
+    adicionadoEm: 'Hoje',
+    ultimaLeituraEm: '2026-11-27T09:30:00.000Z',
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Raízes e Regressos',
+        subtitulo: 'Capítulo inicial',
+        paragrafos: [
+          'Há cidades que guardam a nossa voz mesmo quando partimos para longe durante anos.',
+          'Ao abrir a janela de madeira antiga, o cheiro da chuva misturou-se com memórias de infância e páginas ainda por escrever.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'beautiful-country',
+    titulo: 'In the Beautiful Country',
+    autor: 'Julia Kou',
+    categoria: 'Romance',
+    anoPublicado: '2022',
+    formato: 'EPUB',
+    tamanho: '240 kb',
+    sinopse: 'Uma viagem emocionante sobre coragem, identidade e esperança num novo começo.',
+    capaUrl: 'assets/images/capa-beautiful-country.png',
+    totalPaginas: 312,
+    paginaAtual: 18,
+    descarregado: true,
+    adicionadoEm: 'Ontem',
+    ultimaLeituraEm: '2026-11-26T20:00:00.000Z',
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Um Novo Horizonte',
+        subtitulo: 'Parte I',
+        paragrafos: [
+          'Cada palavra aprendida numa nova língua parecia abrir uma porta pequena para um mundo inteiro.',
+          'No final do dia, o pôr do sol pintava os telhados de dourado, prometendo que o amanhã seria mais leve.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'love-more-than-words',
+    titulo: 'When Love Is More Than Words',
+    autor: 'Julia Kou',
+    categoria: 'Romance',
+    anoPublicado: '2023',
+    formato: 'EPUB',
+    tamanho: '198 kb',
+    sinopse: 'Pequenos gestos silenciosos que revelam mais do que qualquer discurso longo.',
+    capaUrl: 'assets/images/capa-love-words.png',
+    totalPaginas: 184,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'Esta semana',
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Silêncios que Falam',
+        subtitulo: 'Prólogo',
+        paragrafos: [
+          'Às vezes basta pousar um livro aberto sobre a mesa e oferecer um copo de água para dizer que estamos presentes.',
+          'As palavras mais verdadeiras vivem muitas vezes nas pausas entre uma frase e a seguinte.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tale-of-two-cities',
+    titulo: 'A Tale of Two Cities',
+    autor: 'Charles Dickens',
+    categoria: 'Classics',
+    anoPublicado: '1859',
+    formato: 'TXT',
+    tamanho: '790 kb',
+    sinopse:
+      'Clássico intemporal passado entre Londres e Paris em tempos de revolução, contrastes sociais e sacrifício.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12693990-M.jpg',
+    totalPaginas: 340,
+    paginaAtual: 65,
+    descarregado: false,
+    adicionadoEm: 'Esta semana',
+    ultimaLeituraEm: '2026-11-27T08:15:00.000Z',
+    textoUrl: 'ia://taleoftwocities00dick_0',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'O Período',
+        subtitulo: 'Livro Primeiro',
+        paragrafos: [
+          'Era o melhor dos tempos, era o pior dos tempos; era a idade da sabedoria, era a idade da insensatez.',
+          'Era a época da crença, era a época da incredulidade; era a estação da Luz, era a estação das Trevas.',
+          'Tínhamos tudo diante de nós, não tínhamos nada diante de nós.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pride-and-prejudice',
+    titulo: 'Pride and Prejudice',
+    autor: 'Jane Austen',
+    categoria: 'Romance',
+    anoPublicado: '1813',
+    formato: 'TXT',
+    tamanho: '720 kb',
+    sinopse:
+      'Elizabeth Bennet e Fitzwilliam Darcy enfrentam o orgulho, os preconceitos sociais e os mal-entendidos do coração na Inglaterra georgiana.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12645114-M.jpg',
+    totalPaginas: 320,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://prideandprejudic42671gut',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Chapter 1',
+        subtitulo: 'Jane Austen',
+        paragrafos: [
+          'It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.',
+          'However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dom-casmurro-pt',
+    titulo: 'Dom Casmurro',
+    autor: 'Machado de Assis',
+    categoria: 'Classics',
+    anoPublicado: '1899',
+    formato: 'TXT',
+    tamanho: '410 kb',
+    sinopse:
+      'Bento Santiago revisita as memórias da sua juventude e da misteriosa Capitu numa das maiores obras da língua portuguesa.',
+    capaUrl: 'https://archive.org/services/img/domCasmurroMachado',
+    totalPaginas: 256,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://domCasmurroMachado',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Do título',
+        subtitulo: 'Machado de Assis',
+        paragrafos: [
+          'Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.',
+          'Não consultes dicionários. Casmurro não está aqui no sentido que eles lhe dão, mas no que lhe pôs o vulgo de homem calado e metido consigo.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sherlock-holmes',
+    titulo: 'The Adventures of Sherlock Holmes',
+    autor: 'Arthur Conan Doyle',
+    categoria: 'Action',
+    anoPublicado: '1892',
+    formato: 'TXT',
+    tamanho: '590 kb',
+    sinopse:
+      'Doze mistérios brilhantes resolvidos pelo detetive mais célebre de Baker Street e pelo fiel Dr. Watson.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12621353-M.jpg',
+    totalPaginas: 307,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://adventuresofsher00doyl_0',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'A Scandal in Bohemia',
+        subtitulo: 'Arthur Conan Doyle',
+        paragrafos: [
+          'To Sherlock Holmes she is always the woman. I have seldom heard him mention her under any other name.',
+          'In his eyes she eclipses and predominates the whole of her sex.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'frankenstein',
+    titulo: 'Frankenstein',
+    autor: 'Mary Shelley',
+    categoria: 'Action',
+    anoPublicado: '1818',
+    formato: 'TXT',
+    tamanho: '440 kb',
+    sinopse:
+      'Victor Frankenstein desafia os limites da ciência ao criar vida, desencadeando uma perseguição trágica pelo Ártico.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12752432-M.jpg',
+    totalPaginas: 280,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://frankensteinorm01shelgoog',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Letter 1',
+        subtitulo: 'Mary Shelley',
+        paragrafos: [
+          'You will rejoice to hear that no disaster has accompanied the commencement of an enterprise which you have regarded with such evil forebodings.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'alice-wonderland',
+    titulo: "Alice's Adventures in Wonderland",
+    autor: 'Lewis Carroll',
+    categoria: 'Classics',
+    anoPublicado: '1865',
+    formato: 'TXT',
+    tamanho: '180 kb',
+    sinopse:
+      'Ao seguir um coelho branco apressado, Alice cai numa toca e descobre um mundo cheio de enigmas e personagens excêntricos.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12539702-M.jpg',
+    totalPaginas: 192,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://alicesadventures00carr',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Down the Rabbit-Hole',
+        subtitulo: 'Lewis Carroll',
+        paragrafos: [
+          'Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.',
+          'Suddenly a White Rabbit with pink eyes ran close by her.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dracula',
+    titulo: 'Dracula',
+    autor: 'Bram Stoker',
+    categoria: 'Action',
+    anoPublicado: '1897',
+    formato: 'TXT',
+    tamanho: '860 kb',
+    sinopse:
+      'Jonathan Harker viaja até aos Cárpatos para tratar de negócios com o misterioso Conde Drácula, sem imaginar o terror que o espera.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12622719-M.jpg',
+    totalPaginas: 418,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://dracula00stok_0',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: "Jonathan Harker's Journal",
+        subtitulo: 'Bram Stoker',
+        paragrafos: [
+          '3 May. Bistritz. — Left Munich at 8:35 P.M., on 1st May, arriving at Vienna early next morning; should have arrived at 6:46, but train was an hour late.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'conde-monte-cristo',
+    titulo: 'The Count of Monte Cristo',
+    autor: 'Alexandre Dumas',
+    categoria: 'Action',
+    anoPublicado: '1844',
+    formato: 'TXT',
+    tamanho: '1.2 mb',
+    sinopse: 'Aventura épica de traição, fuga, mistério e justiça planeada ao milímetro.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/12699252-M.jpg',
+    totalPaginas: 410,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'Este mês',
+    textoUrl: 'ia://countofmontecris00duma_0',
+    livroCompleto: true,
+    paraTi: true,
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Marseilles — The Arrival',
+        subtitulo: 'Aventura',
+        paragrafos: [
+          'On the 24th of February, 1815, the look-out at Notre-Dame de la Garde signalled the three-master, the Pharaon from Smyrna, Trieste, and Naples.',
+        ],
+      },
+    ],
+  },
+];
+
+@Injectable({ providedIn: 'root' })
+export class LivrosService {
+  private readonly storage = inject(StorageService);
+  private readonly auth = inject(AuthService);
+
+  private readonly livrosSignal = signal<Livro[]>([]);
+  private readonly minutosHojeSignal = signal<number>(34);
+  private readonly carregadoParaUtilizador = signal<string | null>(null);
+
+  readonly livros = this.livrosSignal.asReadonly();
+  readonly minutosHoje = this.minutosHojeSignal.asReadonly();
+
+  readonly recentementeLidos = computed(() =>
+    [...this.livrosSignal()]
+      .filter((l) => l.ultimaLeituraEm || l.descarregado)
+      .sort((a, b) => (b.ultimaLeituraEm ?? '').localeCompare(a.ultimaLeituraEm ?? ''))
+      .slice(0, 6),
+  );
+
+  /** Sugestões curadas "For You" com livros completos prontos a ler */
+  readonly paraTi = computed(() => {
+    const lista = this.livrosSignal();
+    const destacados = lista.filter((l) => l.paraTi || l.livroCompleto);
+    return (destacados.length > 0 ? destacados : lista).slice(0, 8);
+  });
+
+  readonly livrosEmProgresso = computed(
+    () => this.livrosSignal().filter((l) => l.paginaAtual > 1 || l.descarregado).length,
+  );
+
+  readonly autores = computed<AutorResumo[]>(() => {
+    const mapa = new Map<string, Livro[]>();
+    for (const livro of this.livrosSignal()) {
+      const lista = mapa.get(livro.autor) ?? [];
+      lista.push(livro);
+      mapa.set(livro.autor, lista);
+    }
+    return [...mapa.entries()]
+      .map(([nome, lista]) => ({
+        nome,
+        totalLivros: lista.length,
+        capas: lista.slice(0, 2).map((l) => l.capaUrl),
+      }))
+      .sort((a, b) => b.totalLivros - a.totalLivros || a.nome.localeCompare(b.nome));
+  });
+
+  async onboardingVisto(): Promise<boolean> {
+    return this.storage.obter<boolean>(CHAVE_ONBOARDING, false);
+  }
+
+  async marcarOnboardingVisto(): Promise<void> {
+    await this.storage.guardar(CHAVE_ONBOARDING, true);
+  }
+
+  async carregar(): Promise<void> {
+    const userId = this.auth.utilizador()?.id ?? 'anonimo';
+    if (this.carregadoParaUtilizador() === userId && this.livrosSignal().length > 0) {
+      return;
+    }
+
+    const chave = this.chaveLivros();
+    const guardados = await this.storage.obter<Livro[]>(chave, []);
+    const mesclados = this.mesclarCatalogo(guardados);
+    await this.storage.guardar(chave, mesclados);
+
+    const minutos = await this.storage.obter<number>(this.chaveMinutos(), 34);
+    this.livrosSignal.set(mesclados);
+    this.minutosHojeSignal.set(minutos);
+    this.carregadoParaUtilizador.set(userId);
+  }
+
+  obterPorId(id: string): Livro | undefined {
+    return this.livrosSignal().find((l) => l.id === id);
+  }
+
+  livrosDoAutor(nomeAutor: string): Livro[] {
+    return this.livrosSignal().filter((l) => l.autor.toLowerCase() === nomeAutor.toLowerCase());
+  }
+
+  async descarregarLivro(id: string): Promise<void> {
+    await this.carregar();
+    const alvo = this.obterPorId(id);
+    if (!alvo) {
+      return;
+    }
+
+    let capitulos = alvo.capitulos;
+    let totalPaginas = alvo.totalPaginas;
+
+    if (alvo.textoUrl && alvo.capitulos.length <= 2) {
+      const textoReal = await this.obterTextoLivro(alvo.textoUrl);
+      const extraidos = this.converterEmCapitulos(textoReal, alvo.titulo, alvo.autor);
+      if (extraidos.length > 0) {
+        capitulos = extraidos;
+        totalPaginas = extraidos.length * 10;
+      }
+    }
+
+    const atualizados = this.livrosSignal().map((livro) =>
+      livro.id === id
+        ? {
+            ...livro,
+            capitulos,
+            totalPaginas,
+            descarregado: true,
+            ultimaLeituraEm: new Date().toISOString(),
+          }
+        : livro,
+    );
+    await this.guardarLivros(atualizados);
+  }
+
+  async registarLeitura(id: string, paginaAtual: number, minutosExtras = 1): Promise<void> {
+    await this.carregar();
+    const agora = new Date().toISOString();
+    const atualizados = this.livrosSignal().map((livro) =>
+      livro.id === id
+        ? {
+            ...livro,
+            descarregado: true,
+            paginaAtual: Math.max(1, Math.min(paginaAtual, livro.totalPaginas)),
+            ultimaLeituraEm: agora,
+          }
+        : livro,
+    );
+    await this.guardarLivros(atualizados);
+
+    const novosMinutos = this.minutosHojeSignal() + minutosExtras;
+    await this.storage.guardar(this.chaveMinutos(), novosMinutos);
+    this.minutosHojeSignal.set(novosMinutos);
+  }
+
+  /**
+   * Pesquisa livros completos (Internet Archive / Gutendex) e catálogo (Open Library).
+   */
+  async pesquisarOpenLibrary(termo: string): Promise<ResultadoApiLivro[]> {
+    const query = termo.trim();
+    if (!query) {
+      return [];
+    }
+
+    const [openLib, gutendex] = await Promise.allSettled([
+      this.pesquisarCatalogoOpenLibrary(query),
+      this.pesquisarGutendex(query),
+    ]);
+
+    const combinados: ResultadoApiLivro[] = [];
+    if (gutendex.status === 'fulfilled') {
+      combinados.push(...gutendex.value);
+    }
+    if (openLib.status === 'fulfilled') {
+      combinados.push(...openLib.value);
+    }
+
+    if (combinados.length === 0 && gutendex.status === 'rejected' && openLib.status === 'rejected') {
+      throw new Error('Não foi possível consultar as APIs de livros.');
+    }
+
+    const vistos = new Map<string, ResultadoApiLivro>();
+    for (const item of combinados) {
+      const chave = `${item.titulo.toLowerCase().trim()}|${item.autor.toLowerCase().trim()}`;
+      const atual = vistos.get(chave);
+      if (!atual || (item.livroCompleto && !atual.livroCompleto)) {
+        vistos.set(chave, item);
+      }
+    }
+
+    return [...vistos.values()]
+      .sort((a, b) => Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto)))
+      .slice(0, 12);
+  }
+
+  private async pesquisarGutendex(query: string): Promise<ResultadoApiLivro[]> {
+    let dados: GutendexResposta | null = null;
+    const urlDireto = `https://gutendex.com/books?search=${encodeURIComponent(query)}`;
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await CapacitorHttp.get({
+          url: urlDireto,
+          connectTimeout: 8000,
+          readTimeout: 8000,
+        });
+        if (res.status >= 200 && res.status < 300) {
+          dados =
+            typeof res.data === 'string'
+              ? (JSON.parse(res.data) as GutendexResposta)
+              : (res.data as GutendexResposta);
+        }
+      } catch {
+        // fallback abaixo via proxy Funnel
+      }
+    }
+
+    if (!dados) {
+      const urls = Capacitor.isNativePlatform()
+        ? [`${PROXY_FUNNEL}/pesquisar?q=${encodeURIComponent(query)}`]
+        : [
+            urlDireto,
+            `${PROXY_LOCAL}/pesquisar?q=${encodeURIComponent(query)}`,
+            `${PROXY_FUNNEL}/pesquisar?q=${encodeURIComponent(query)}`,
+          ];
+
+      for (const url of urls) {
+        try {
+          const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          if (r.ok) {
+            dados = (await r.json()) as GutendexResposta;
+            break;
+          }
+        } catch {
+          // tenta próximo
+        }
+      }
+    }
+
+    return (dados?.results ?? [])
+      .map((livro): ResultadoApiLivro | null => {
+        if (!livro.title) {
+          return null;
+        }
+        return {
+          chaveApi: `gutenberg-${livro.id}`,
+          titulo: livro.title,
+          autor: livro.authors?.[0]?.name ?? 'Autor desconhecido',
+          anoPublicado: livro.authors?.[0]?.birth_year
+            ? `Séc. ${Math.floor(livro.authors[0].birth_year / 100) + 1}`
+            : 'Domínio Público',
+          capaUrl: livro.formats?.['image/jpeg'] || 'assets/shapes.svg',
+          categoria: this.mapearCategoria(livro.subjects),
+          textoUrl: `https://archive.org/search?query=${encodeURIComponent(livro.title)}`,
+          livroCompleto: false,
+        };
+      })
+      .filter((item): item is ResultadoApiLivro => item !== null)
+      .slice(0, 6);
+  }
+
+  private async pesquisarCatalogoOpenLibrary(query: string): Promise<ResultadoApiLivro[]> {
+    const url =
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}` +
+      '&limit=10&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
+
+    const resposta = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!resposta.ok) {
+      throw new Error('Não foi possível contactar a Open Library.');
+    }
+
+    const dados = (await resposta.json()) as OpenLibraryResposta;
+    return (dados.docs ?? [])
+      .filter((doc) => Boolean(doc.title))
+      .sort((a, b) => Number(Boolean(b.cover_i)) - Number(Boolean(a.cover_i)))
+      .map((doc, indice) => {
+        const frase = Array.isArray(doc.first_sentence)
+          ? doc.first_sentence[0]
+          : doc.first_sentence;
+        const iaPublico =
+          doc.ebook_access === 'public' && doc.ia && doc.ia.length > 0
+            ? (doc.ia.find((id) => id.endsWith('gut')) ??
+                doc.ia.find((id) => !id.startsWith('bwb_') && !id.includes('librivox')) ??
+                doc.ia[0])
+            : undefined;
+
+        return {
+          chaveApi: doc.key ?? `ol-${indice}-${Date.now()}`,
+          titulo: doc.title ?? 'Sem título',
+          autor: doc.author_name?.[0] ?? 'Autor desconhecido',
+          anoPublicado: doc.first_publish_year ? String(doc.first_publish_year) : 'N/D',
+          capaUrl: doc.cover_i
+            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+            : iaPublico
+              ? `https://archive.org/services/img/${iaPublico}`
+              : 'assets/shapes.svg',
+          categoria: this.mapearCategoria(doc.subject),
+          textoUrl: iaPublico ? `ia://${iaPublico}` : undefined,
+          livroCompleto: Boolean(iaPublico),
+          primeiraFrase: frase,
+          totalPaginas: doc.number_of_pages_median,
+        };
+      });
+  }
+
+  async importarDaApi(item: ResultadoApiLivro): Promise<Livro> {
+    await this.carregar();
+    const existente = this.livrosSignal().find(
+      (l) =>
+        l.titulo.toLowerCase() === item.titulo.toLowerCase() &&
+        l.autor.toLowerCase() === item.autor.toLowerCase(),
+    );
+    if (existente) {
+      return existente;
+    }
+
+    const paragrafosIniciais = item.livroCompleto
+      ? ['Carrega em Download na página anterior para descarregar o texto completo deste livro.']
+      : [
+          item.primeiraFrase ||
+            `Primeiras notas sobre "${item.titulo}", obra de ${item.autor} (${item.anoPublicado}).`,
+          'Nota: livros protegidos por direitos de autor não disponibilizam texto integral grátis online; podes ainda assim guardar notas e citações sobre este livro no TextBook.',
+        ];
+
+    const novo: Livro = {
+      id: `api-${crypto.randomUUID()}`,
+      titulo: item.titulo,
+      autor: item.autor,
+      categoria: item.categoria,
+      anoPublicado: item.anoPublicado,
+      formato: item.livroCompleto ? 'TXT' : 'EPUB',
+      tamanho: item.livroCompleto ? 'Livro completo' : 'Amostra',
+      sinopse: item.livroCompleto
+        ? `Livro completo em domínio público (${item.titulo}, de ${item.autor}). Carrega em Download para obter os capítulos reais e ler na íntegra.`
+        : `Registo de catálogo da Open Library (${item.titulo}, de ${item.autor}, ${item.anoPublicado}).`,
+      capaUrl: item.capaUrl,
+      totalPaginas: item.totalPaginas ?? 180,
+      paginaAtual: 1,
+      descarregado: false,
+      adicionadoEm: 'Hoje',
+      textoUrl: item.textoUrl,
+      livroCompleto: item.livroCompleto,
+      capitulos: [
+        {
+          numero: 1,
+          titulo: item.titulo,
+          subtitulo: `Por ${item.autor}`,
+          paragrafos: paragrafosIniciais,
+        },
+      ],
+    };
+
+    await this.guardarLivros([novo, ...this.livrosSignal()]);
+    return novo;
+  }
+
+  private mesclarCatalogo(guardados: Livro[]): Livro[] {
+    if (guardados.length === 0) {
+      return CATALOGO_INICIAL;
+    }
+
+    const porId = new Map(CATALOGO_INICIAL.map((c) => [c.id, c]));
+    const atualizados = guardados.map((livro) => {
+      const base = porId.get(livro.id);
+      if (!base) return livro;
+      return {
+        ...livro,
+        capaUrl: base.capaUrl,
+        textoUrl: base.textoUrl,
+        livroCompleto: base.livroCompleto,
+        paraTi: base.paraTi,
+      };
+    });
+
+    const idsExistentes = new Set(atualizados.map((l) => l.id));
+    const novos = CATALOGO_INICIAL.filter((l) => !idsExistentes.has(l.id));
+    return [...atualizados, ...novos];
+  }
+
+  private async obterTextoLivro(textoUrl: string): Promise<string> {
+    if (textoUrl.startsWith('ia://')) {
+      const iaId = textoUrl.slice(5);
+      return this.obterTextoInternetArchive(iaId);
+    }
+    return this.obterTextoUrlDireta(textoUrl);
+  }
+
+  private async obterTextoInternetArchive(iaId: string): Promise<string> {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const metaRes = await CapacitorHttp.get({
+          url: `https://archive.org/metadata/${encodeURIComponent(iaId)}`,
+          connectTimeout: 12000,
+          readTimeout: 12000,
+        });
+        const meta = (
+          typeof metaRes.data === 'string' ? JSON.parse(metaRes.data) : metaRes.data
+        ) as ArchiveMetadata;
+        const ficheiros = (meta.files ?? []).filter((f) => f.name?.endsWith('.txt'));
+        const escolhido = ficheiros.find((f) => !f.name?.endsWith('_djvu.txt')) ?? ficheiros[0];
+        if (escolhido?.name) {
+          const dlRes = await CapacitorHttp.get({
+            url: `https://archive.org/download/${encodeURIComponent(iaId)}/${encodeURIComponent(escolhido.name)}`,
+            responseType: 'text',
+            connectTimeout: 15000,
+            readTimeout: 20000,
+          });
+          if (dlRes.status >= 200 && dlRes.status < 300 && typeof dlRes.data === 'string' && dlRes.data.length > 300) {
+            return this.limparCabecalhoLivro(dlRes.data);
+          }
+        }
+      } catch {
+        // Fallback abaixo via proxy Funnel
+      }
+    }
+
+    const proxies = Capacitor.isNativePlatform()
+      ? [`${PROXY_FUNNEL}/ia-texto?id=${encodeURIComponent(iaId)}`]
+      : [
+          `${PROXY_LOCAL}/ia-texto?id=${encodeURIComponent(iaId)}`,
+          `${PROXY_FUNNEL}/ia-texto?id=${encodeURIComponent(iaId)}`,
+        ];
+
+    for (const endpoint of proxies) {
+      try {
+        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(20000) });
+        if (resposta.ok) {
+          const texto = await resposta.text();
+          if (texto.length > 300) {
+            return this.limparCabecalhoLivro(texto);
+          }
+        }
+      } catch {
+        // Tenta próximo proxy
+      }
+    }
+
+    throw new Error('Não foi possível descarregar o texto completo do livro.');
+  }
+
+  private async obterTextoUrlDireta(url: string): Promise<string> {
+    const proxies = Capacitor.isNativePlatform()
+      ? [`${PROXY_FUNNEL}/texto?url=${encodeURIComponent(url)}`]
+      : [
+          `${PROXY_LOCAL}/texto?url=${encodeURIComponent(url)}`,
+          `${PROXY_FUNNEL}/texto?url=${encodeURIComponent(url)}`,
+        ];
+
+    for (const endpoint of proxies) {
+      try {
+        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(20000) });
+        if (resposta.ok) {
+          const texto = await resposta.text();
+          if (texto.length > 300) {
+            return this.limparCabecalhoLivro(texto);
+          }
+        }
+      } catch {
+        // Tenta próximo proxy
+      }
+    }
+
+    throw new Error('Não foi possível descarregar o texto completo do livro.');
+  }
+
+  private limparCabecalhoLivro(bruto: string): string {
+    let texto = bruto.replace(/\r\n/g, '\n');
+    const inicio = texto.search(/\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
+    if (inicio !== -1) {
+      const fimLinha = texto.indexOf('\n', inicio);
+      texto = fimLinha !== -1 ? texto.slice(fimLinha + 1) : texto;
+    }
+    const fim = texto.search(/\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
+    if (fim !== -1) {
+      texto = texto.slice(0, fim);
+    }
+    return texto.trim();
+  }
+
+  private converterEmCapitulos(texto: string, titulo: string, autor: string): CapituloLivro[] {
+    const todosParagrafos = texto
+      .split(/\n\s*\n+/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter((p) => p.length > 25)
+      .slice(0, 240);
+
+    const porCapitulo = 12;
+    const capitulos: CapituloLivro[] = [];
+
+    for (let i = 0; i < todosParagrafos.length; i += porCapitulo) {
+      const numero = capitulos.length + 1;
+      capitulos.push({
+        numero,
+        titulo: `${titulo} — Parte ${numero}`,
+        subtitulo: autor,
+        paragrafos: todosParagrafos.slice(i, i + porCapitulo),
+      });
+    }
+
+    return capitulos;
+  }
+
+  private mapearCategoria(subjects?: string[]): Exclude<CategoriaLivro, 'All'> {
+    const texto = (subjects ?? []).join(' ').toLowerCase();
+    if (texto.includes('action') || texto.includes('adventure') || texto.includes('thriller')) {
+      return 'Action';
+    }
+    if (texto.includes('classic') || texto.includes('history')) {
+      return 'Classics';
+    }
+    return 'Romance';
+  }
+
+  private async guardarLivros(lista: Livro[]): Promise<void> {
+    await this.storage.guardar(this.chaveLivros(), lista);
+    this.livrosSignal.set(lista);
+  }
+
+  private chaveLivros(): string {
+    const id = this.auth.utilizador()?.id ?? 'anonimo';
+    return `livrify-livros-${id}`;
+  }
+
+  private chaveMinutos(): string {
+    const id = this.auth.utilizador()?.id ?? 'anonimo';
+    return `livrify-minutos-${id}`;
+  }
+}

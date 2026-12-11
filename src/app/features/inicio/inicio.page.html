@@ -1,0 +1,96 @@
+<ion-header class="ion-no-border cabecalho-fixo">
+  <div class="conteudo-estreito cabecalho-home">
+    <div>
+      <h1 class="livrify-titulo marca-titulo">Livrify</h1>
+      <p class="subtitulo-biblioteca">
+        <span class="ponto" aria-hidden="true"></span>
+        livrify library · Olá, {{ utilizador()?.nome }}
+      </p>
+    </div>
+
+    <ion-button
+      fill="clear"
+      shape="round"
+      class="botao-perfil"
+      routerLink="/perfil"
+      aria-label="Abrir perfil"
+    >
+      <ion-icon slot="icon-only" name="person-outline"></ion-icon>
+    </ion-button>
+  </div>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding-horizontal ion-padding-bottom">
+  <div class="conteudo-estreito">
+    <search>
+      <form (ngSubmit)="pesquisar()" class="barra-pesquisa-form">
+        <ion-searchbar
+          placeholder="Search in livrify library"
+          [(ngModel)]="pesquisa"
+          name="pesquisa"
+          enterkeyhint="search"
+          (keyup.enter)="pesquisar()"
+          class="barra-pesquisa"
+        ></ion-searchbar>
+      </form>
+    </search>
+
+    <section class="secao">
+      <div class="secao-topo">
+        <h2 class="livrify-titulo">Recently read</h2>
+        <a routerLink="/tabs/library" class="ver-tudo">
+          See All <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+        </a>
+      </div>
+
+      <div class="livrify-cartao">
+        @if (recentes().length === 0) {
+          <p class="estado-vazio">Ainda não abriste nenhum livro.</p>
+        } @else {
+          <div class="grelha-recentes">
+            @for (livro of recentes().slice(0, 3); track livro.id) {
+              <a [routerLink]="['/livro', livro.id]" class="cartao-livro">
+                <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+                <span class="livro-titulo">{{ livro.titulo }}</span>
+                <span class="livro-autor">{{ livro.autor }}</span>
+              </a>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="secao">
+      <h2 class="livrify-titulo">Browse</h2>
+
+      <div class="livrify-cartao lista-browse-cartao">
+        <ion-list lines="full">
+          <ion-item button routerLink="/autores">
+            <ion-icon slot="start" name="people-outline"></ion-icon>
+            <ion-label>Authors</ion-label>
+          </ion-item>
+
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Romance' }">
+            <ion-icon slot="start" name="heart-outline"></ion-icon>
+            <ion-label>Romance</ion-label>
+          </ion-item>
+
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Action' }">
+            <ion-icon slot="start" name="flame-outline"></ion-icon>
+            <ion-label>Action</ion-label>
+          </ion-item>
+
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Classics' }">
+            <ion-icon slot="start" name="book-outline"></ion-icon>
+            <ion-label>Classics</ion-label>
+          </ion-item>
+
+          <ion-item button routerLink="/tabs/library" lines="none">
+            <ion-icon slot="start" name="library-outline"></ion-icon>
+            <ion-label>All Books</ion-label>
+          </ion-item>
+        </ion-list>
+      </div>
+    </section>
+  </div>
+</ion-content>

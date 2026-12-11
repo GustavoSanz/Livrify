@@ -1,0 +1,20 @@
+.livrify-tab-bar {
+  margin: 0 auto max(0.75rem, env(safe-area-inset-bottom));
+  inline-size: min(92%, 22rem);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--livrify-borda) 60%, transparent);
+  --background: var(--livrify-superficie);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+  padding: 4px;
+  overflow: hidden;
+}
+
+ion-tab-button {
+  --color: var(--livrify-texto-suave);
+  --color-selected: var(--livrify-tab-ativo-texto);
+  border-radius: 999px;
+}
+
+ion-tab-button.tab-selected {
+  background: var(--livrify-tab-ativo-fundo);
+}

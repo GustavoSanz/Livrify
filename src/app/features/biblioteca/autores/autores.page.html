@@ -1,0 +1,45 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/inicio"></ion-back-button>
+    </ion-buttons>
+    <ion-title class="livrify-titulo">Library · Authors</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding">
+  <div class="conteudo-estreito">
+    <search>
+      <ion-searchbar
+        placeholder="Search in livrify library"
+        [(ngModel)]="pesquisa"
+        name="pesquisaAutor"
+        class="barra-pesquisa"
+      ></ion-searchbar>
+    </search>
+
+    <div class="livrify-cartao lista-autores-cartao">
+      @if (autoresFiltrados().length === 0) {
+        <p class="estado-vazio">Nenhum autor encontrado.</p>
+      } @else {
+        <ion-list lines="full">
+          @for (autor of autoresFiltrados(); track autor.nome) {
+            <ion-item button [routerLink]="['/autores', autor.nome]">
+              <div slot="start" class="capas-pilha" aria-hidden="true">
+                @for (capa of autor.capas; track capa) {
+                  <img [src]="capa" alt="" class="capa-pequena" />
+                }
+              </div>
+              <ion-label>
+                <h2>{{ autor.nome }}</h2>
+              </ion-label>
+              <span slot="end" class="contagem-livros">
+                {{ autor.totalLivros }} {{ autor.totalLivros === 1 ? 'book' : 'books' }}
+              </span>
+            </ion-item>
+          }
+        </ion-list>
+      }
+    </div>
+  </div>
+</ion-content>

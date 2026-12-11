@@ -1,0 +1,59 @@
+<ion-content class="livrify-fundo ion-padding">
+  <main class="conteudo-estreito livrify-cartao" style="margin-block-start: 2rem">
+    <h1 class="livrify-marca" style="font-size: 2.2rem; margin-block-start: 0">livrify</h1>
+    <h2>Criar conta</h2>
+
+    <form [formGroup]="formulario" (ngSubmit)="registar()" novalidate>
+      <div class="campo">
+        <ion-input
+          label="Nome"
+          labelPlacement="stacked"
+          fill="outline"
+          autocomplete="name"
+          formControlName="nome"
+          [attr.aria-invalid]="erro('nome') ? 'true' : 'false'"
+        ></ion-input>
+        @if (erro('nome'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="campo">
+        <ion-input
+          label="Email"
+          labelPlacement="stacked"
+          type="email"
+          fill="outline"
+          autocomplete="email"
+          formControlName="email"
+          [attr.aria-invalid]="erro('email') ? 'true' : 'false'"
+        ></ion-input>
+        @if (erro('email'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="campo">
+        <ion-input
+          label="Palavra-passe (mínimo 6 caracteres)"
+          labelPlacement="stacked"
+          type="password"
+          fill="outline"
+          autocomplete="new-password"
+          formControlName="password"
+          [attr.aria-invalid]="erro('password') ? 'true' : 'false'"
+        ></ion-input>
+        @if (erro('password'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="acoes">
+        <ion-button type="submit" shape="round">Criar conta</ion-button>
+        <ion-button type="button" fill="outline" shape="round" routerLink="/login" routerDirection="back">
+          Já tenho conta
+        </ion-button>
+      </div>
+    </form>
+  </main>
+</ion-content>

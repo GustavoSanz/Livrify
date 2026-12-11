@@ -1,0 +1,80 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/inicio"></ion-back-button>
+    </ion-buttons>
+    <ion-title class="livrify-titulo">Perfil</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding">
+  <div class="conteudo-estreito">
+    <div class="livrify-cartao">
+      <ion-list>
+        <ion-item>
+          <ion-label>
+            <p>Nome</p>
+            <h2>{{ utilizador()?.nome }}</h2>
+          </ion-label>
+        </ion-item>
+        <ion-item lines="none">
+          <ion-label>
+            <p>Email</p>
+            <h2>{{ utilizador()?.email }}</h2>
+          </ion-label>
+        </ion-item>
+      </ion-list>
+
+      <div class="acoes">
+        <ion-button shape="round" routerLink="/editar-nome">Editar nome</ion-button>
+        <ion-button fill="outline" shape="round" color="medium" (click)="terminarSessao()">
+          Terminar sessão
+        </ion-button>
+      </div>
+    </div>
+
+    <div class="livrify-cartao" style="margin-top: 1rem;">
+      <div class="estudio-cabecalho">
+        <h2 class="livrify-titulo">
+          <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+          Voz Expressiva (Gemini TTS)
+        </h2>
+        <span class="estudio-badge" [class.ativo]="audiolivro.geminiConfigurado()">
+          {{ audiolivro.geminiConfigurado() ? 'Ativo' : 'Dispositivo' }}
+        </span>
+      </div>
+
+      <p style="margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--livrify-texto-suave);">
+        Voz atual: <strong>{{ audiolivro.config().vozNarrador }}</strong>
+        @if (audiolivro.config().modoTeatro) {
+          · Modo Teatro ({{ audiolivro.config().vozPersonagem }})
+        }
+      </p>
+
+      <div class="estudio-chave-box" style="margin-top: 0;">
+        <p>
+          Cola uma chave do <strong>Google AI Studio</strong> para usar vozes expressivas
+          <code>gemini-3.8-flash-tts</code> nos audiolivros:
+        </p>
+        <div class="chave-input-linha">
+          <ion-input
+            type="password"
+            placeholder="AIza..."
+            [ngModel]="chaveGemini()"
+            (ngModelChange)="chaveGemini.set($event)"
+          ></ion-input>
+          <ion-button size="small" shape="round" type="button" (click)="guardarChaveGemini()">
+            <ion-icon slot="icon-only" name="checkmark-outline"></ion-icon>
+          </ion-button>
+        </div>
+      </div>
+
+      <div class="estudio-acoes">
+        <ion-button size="small" shape="round" color="secondary" type="button" (click)="testarVoz()">
+          <ion-icon slot="start" name="volume-high-outline"></ion-icon>
+          Ouvir amostra
+        </ion-button>
+      </div>
+    </div>
+  </div>
+</ion-content>

@@ -1,0 +1,79 @@
+<ion-content class="livrify-fundo ion-padding">
+  <div class="conteudo-estreito">
+    <div class="topo-fechar">
+      <ion-button
+        fill="clear"
+        shape="round"
+        class="botao-circular"
+        routerLink="/tabs/library"
+        aria-label="Voltar à biblioteca"
+      >
+        <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+      </ion-button>
+    </div>
+
+    @if (livro(); as item) {
+      <div class="detalhe-cabecalho">
+        <img [src]="item.capaUrl" [alt]="'Capa de ' + item.titulo" class="livrify-capa capa-destaque" />
+
+        <h1 class="livrify-titulo titulo-livro">{{ item.titulo }}</h1>
+        <p class="autor-livro">{{ item.autor }}</p>
+
+        <div class="acao-principal">
+          @if (!item.descarregado) {
+            <ion-button shape="round" class="botao-primario" [disabled]="aDescarregar()" (click)="descarregar()">
+              @if (aDescarregar()) {
+                <ion-spinner name="crescent" slot="start"></ion-spinner>
+                A descarregar...
+              } @else {
+                <ion-icon slot="start" name="cloud-download-outline"></ion-icon>
+                Download
+              }
+            </ion-button>
+          } @else {
+            <ion-button shape="round" class="botao-primario" [routerLink]="['/ler', item.id]">
+              <ion-icon slot="start" name="book-outline"></ion-icon>
+              Read
+            </ion-button>
+            <ion-button
+              fill="solid"
+              shape="round"
+              class="botao-circular"
+              (click)="abrirNota()"
+              aria-label="Criar nota sobre este livro"
+            >
+              <ion-icon slot="icon-only" name="ellipsis-horizontal"></ion-icon>
+            </ion-button>
+          }
+        </div>
+
+        <p class="formato-info">{{ item.formato }} • {{ item.tamanho }}</p>
+      </div>
+
+      <section class="livrify-cartao sinopse-cartao">
+        <h2>About the book</h2>
+        <p>{{ item.sinopse }}</p>
+      </section>
+
+      <section class="livrify-cartao meta-cartao">
+        <div>
+          <span class="meta-label">Published</span>
+          <strong>{{ item.anoPublicado }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Format</span>
+          <strong>{{ item.formato }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Added</span>
+          <strong>{{ item.adicionadoEm }}</strong>
+        </div>
+      </section>
+    } @else {
+      <div class="livrify-cartao estado-vazio">
+        <p>Não foi possível encontrar este livro.</p>
+        <ion-button routerLink="/tabs/library" shape="round">Voltar à Library</ion-button>
+      </div>
+    }
+  </div>
+</ion-content>

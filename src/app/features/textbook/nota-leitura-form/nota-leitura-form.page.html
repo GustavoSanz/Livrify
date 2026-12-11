@@ -1,0 +1,91 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/textbook"></ion-back-button>
+    </ion-buttons>
+    <ion-title>{{ emEdicao() ? 'Editar anotação' : 'Nova anotação' }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding">
+  <main class="conteudo-estreito livrify-cartao">
+    <form [formGroup]="formulario" (ngSubmit)="guardar()" novalidate>
+      <div class="campo">
+        <ion-select
+          label="Livro"
+          labelPlacement="stacked"
+          fill="outline"
+          formControlName="livroId"
+          [attr.aria-invalid]="erro('livroId') ? 'true' : 'false'"
+        >
+          @for (livro of livros(); track livro.id) {
+            <ion-select-option [value]="livro.id">{{ livro.titulo }} — {{ livro.autor }}</ion-select-option>
+          }
+        </ion-select>
+        @if (erro('livroId'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="campo">
+        <ion-select label="Tipo" labelPlacement="stacked" fill="outline" formControlName="tipo">
+          <ion-select-option value="destaque">Destaque (Citação)</ion-select-option>
+          <ion-select-option value="nota">Nota pessoal</ion-select-option>
+        </ion-select>
+      </div>
+
+      <div class="campo">
+        <ion-textarea
+          label="Citação ou frase"
+          labelPlacement="stacked"
+          fill="outline"
+          [autoGrow]="true"
+          rows="3"
+          formControlName="citacao"
+          [attr.aria-invalid]="erro('citacao') ? 'true' : 'false'"
+        ></ion-textarea>
+        @if (erro('citacao'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="campo">
+        <ion-textarea
+          label="Comentário (opcional)"
+          labelPlacement="stacked"
+          fill="outline"
+          [autoGrow]="true"
+          rows="2"
+          formControlName="comentario"
+          [attr.aria-invalid]="erro('comentario') ? 'true' : 'false'"
+        ></ion-textarea>
+        @if (erro('comentario'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="campo">
+        <ion-input
+          label="Tags (separadas por vírgula)"
+          labelPlacement="stacked"
+          fill="outline"
+          placeholder="#citação, #clássico"
+          formControlName="tagsTexto"
+          [attr.aria-invalid]="erro('tagsTexto') ? 'true' : 'false'"
+        ></ion-input>
+        @if (erro('tagsTexto'); as mensagem) {
+          <ion-note color="danger">{{ mensagem }}</ion-note>
+        }
+      </div>
+
+      <div class="acoes">
+        <ion-button type="submit" shape="round">
+          {{ emEdicao() ? 'Guardar alterações' : 'Guardar no TextBook' }}
+        </ion-button>
+        <ion-button type="button" fill="outline" shape="round" routerLink="/tabs/textbook">
+          Cancelar
+        </ion-button>
+      </div>
+    </form>
+  </main>
+</ion-content>

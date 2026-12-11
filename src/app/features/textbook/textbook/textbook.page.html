@@ -1,0 +1,142 @@
+<ion-content class="livrify-fundo ion-padding">
+  <div class="conteudo-estreito">
+    <header class="topo-textbook">
+      <h1 class="livrify-titulo titulo-pagina">TextBook</h1>
+      <ion-button size="small" shape="round" routerLink="/textbook/nova">
+        <ion-icon slot="start" name="add-outline"></ion-icon>
+        Nova nota
+      </ion-button>
+    </header>
+
+    <nav class="sub-abas" role="tablist" aria-label="Secções do TextBook">
+      <button
+        type="button"
+        role="tab"
+        [class.ativa]="abaAtiva() === 'destaques'"
+        [attr.aria-selected]="abaAtiva() === 'destaques'"
+        (click)="abaAtiva.set('destaques')"
+      >
+        Destaques
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.ativa]="abaAtiva() === 'notes'"
+        [attr.aria-selected]="abaAtiva() === 'notes'"
+        (click)="abaAtiva.set('notes')"
+      >
+        Notes
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.ativa]="abaAtiva() === 'estatisticas'"
+        [attr.aria-selected]="abaAtiva() === 'estatisticas'"
+        (click)="abaAtiva.set('estatisticas')"
+      >
+        Estatísticas
+      </button>
+    </nav>
+
+    <section class="livrify-cartao resumo-cartao">
+      <div class="stat-item">
+        <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+        <strong>{{ minutosHoje() }} min</strong>
+        <span>reading today</span>
+      </div>
+
+      <div class="stat-divisor" aria-hidden="true"></div>
+
+      <div class="stat-item">
+        <ion-icon name="book-outline" aria-hidden="true"></ion-icon>
+        <strong>{{ livrosEmProgresso() }} books</strong>
+        <span>in progress</span>
+      </div>
+
+      <div class="stat-divisor" aria-hidden="true"></div>
+
+      <div class="stat-item">
+        <ion-icon name="pencil-outline" aria-hidden="true"></ion-icon>
+        <strong>{{ totalNotas() }} notes</strong>
+        <span>saved</span>
+      </div>
+    </section>
+
+    @if (abaAtiva() === 'estatisticas') {
+      <section class="livrify-cartao estatisticas-lista">
+        <h2 class="livrify-titulo">Progresso de leitura</h2>
+        @for (livro of livros(); track livro.id) {
+          <div class="progresso-livro">
+            <div class="progresso-topo">
+              <strong>{{ livro.titulo }}</strong>
+              <span>{{ livro.paginaAtual }} / {{ livro.totalPaginas }} pág.</span>
+            </div>
+            <ion-progress-bar
+              [value]="livro.paginaAtual / livro.totalPaginas"
+              color="primary"
+            ></ion-progress-bar>
+          </div>
+        }
+      </section>
+    } @else if (itensVisiveis().length === 0) {
+      <div class="livrify-cartao estado-vazio">
+        <p>Ainda não tens {{ abaAtiva() === 'destaques' ? 'destaques' : 'notas' }} guardados.</p>
+        <ion-button routerLink="/textbook/nova" shape="round">Criar primeira anotação</ion-button>
+      </div>
+    } @else {
+      <div class="lista-notas">
+        @for (item of itensVisiveis(); track item.id) {
+          <article class="livrify-cartao cartao-nota">
+            <div class="nota-cabecalho">
+              <img [src]="item.livroCapa" [alt]="'Capa de ' + item.livroTitulo" class="capa-mini" />
+              <div class="nota-livro-info">
+                <h2>{{ item.livroTitulo }}</h2>
+                <span>{{ item.livroAutor }}</span>
+              </div>
+              <div class="nota-acoes">
+                <ion-button
+                  fill="clear"
+                  size="small"
+                  [routerLink]="['/textbook', item.id, 'editar']"
+                  aria-label="Editar nota"
+                >
+                  <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+                </ion-button>
+                <ion-button
+                  fill="clear"
+                  size="small"
+                  color="danger"
+                  type="button"
+                  (click)="eliminar(item)"
+                  aria-label="Eliminar nota"
+                >
+                  <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                </ion-button>
+              </div>
+            </div>
+
+            <blockquote class="caixa-citacao">{{ item.citacao }}</blockquote>
+
+            @if (item.comentario) {
+              <p class="nota-comentario">{{ item.comentario }}</p>
+            }
+
+            @if (item.tags.length > 0) {
+              <div class="tags-linha">
+                @for (tag of item.tags; track tag) {
+                  <span class="tag-pilula">{{ tag }}</span>
+                }
+              </div>
+            }
+          </article>
+        }
+      </div>
+    }
+  </div>
+
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+    <ion-fab-button routerLink="/textbook/nova" aria-label="Nova nota de leitura">
+      <ion-icon name="add-outline"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+</ion-content>

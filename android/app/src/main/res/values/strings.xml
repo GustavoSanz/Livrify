@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Livrify</string>
+    <string name="title_activity_main">Livrify</string>
+    <string name="package_name">pt.livrify.virtualbooks.app</string>
+    <string name="custom_url_scheme">pt.livrify.virtualbooks.app</string>
+</resources>

@@ -1,0 +1,136 @@
+.topo-textbook,
+.nota-cabecalho,
+.progresso-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.topo-textbook {
+  padding-block-start: env(safe-area-inset-top);
+  margin-block: 0.5rem 0.75rem;
+}
+
+.titulo-pagina {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.sub-abas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-block-end: 1rem;
+  border-block-end: 1px solid rgb(163 135 99 / 0.35);
+}
+
+.sub-abas button {
+  background: transparent;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  padding: 0.6rem 0.25rem;
+  font-family: 'Galada', cursive;
+  font-size: 1.05rem;
+  color: var(--livrify-texto-suave);
+  cursor: pointer;
+}
+
+.sub-abas button.ativa {
+  color: var(--livrify-texto);
+  border-block-end-color: var(--livrify-link);
+}
+
+.resumo-cartao {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  text-align: center;
+  margin-block-end: 1rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.stat-item ion-icon {
+  font-size: 1.3rem;
+}
+
+.stat-item span,
+.nota-livro-info span {
+  font-size: 0.8rem;
+  color: var(--livrify-texto-suave);
+}
+
+.stat-divisor {
+  inline-size: 1px;
+  block-size: 44px;
+  background: rgb(163 135 99 / 0.45);
+}
+
+.lista-notas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding-block-end: 4rem;
+}
+
+.nota-cabecalho {
+  justify-content: flex-start;
+  margin-block-end: 0.75rem;
+}
+
+.nota-livro-info {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.nota-livro-info h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.nota-acoes,
+.tags-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.caixa-citacao,
+.tag-pilula {
+  background: var(--livrify-destaque-caixa);
+  color: #fff;
+}
+
+.caixa-citacao {
+  margin: 0 0 0.75rem;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
+
+.nota-comentario {
+  margin: 0 0 0.65rem;
+  color: var(--livrify-texto-suave);
+  font-size: 0.9rem;
+}
+
+.tag-pilula {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.progresso-livro {
+  margin-block-end: 1rem;
+}
+
+.progresso-topo {
+  margin-block-end: 0.35rem;
+  font-size: 0.9rem;
+}

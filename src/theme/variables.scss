@@ -1,0 +1,48 @@
+// ============================================================================
+// TEMA DA APLICAÇÃO LIVRIFY — adaptado às cores e fontes do Figma.
+// ============================================================================
+
+:root {
+  --ion-font-family: 'Krub', sans-serif;
+
+  --ion-color-primary: #9e835e;
+  --ion-color-primary-rgb: 158, 131, 94;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #8b7353;
+  --ion-color-primary-tint: #a88f6e;
+
+  --ion-color-secondary: #382e21;
+  --ion-color-secondary-rgb: 56, 46, 33;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #31281d;
+  --ion-color-secondary-tint: #4c4337;
+
+  --livrify-gradiente-fundo: linear-gradient(135deg, #ffffff 12%, #a38763 162%);
+  --livrify-gradiente-splash: linear-gradient(180deg, #9e835e 0%, #382e21 100%);
+  --livrify-superficie: #ffffff;
+  --livrify-texto: #231d15;
+  --livrify-texto-suave: #676767;
+  --livrify-link: #382e21;
+  --livrify-destaque-caixa: #382e21;
+  --livrify-marcador: #f9fc9e;
+  --livrify-borda: #a38763;
+  --livrify-tab-ativo-texto: #382e21;
+  --livrify-tab-ativo-fundo: rgb(158 131 94 / 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --livrify-gradiente-fundo: linear-gradient(135deg, #1d1812 10%, #382e21 150%);
+    --livrify-superficie: #2a2219;
+    --livrify-texto: #f5efe6;
+    --livrify-texto-suave: #c7b7a1;
+    --livrify-link: #e6d6bf;
+    --livrify-destaque-caixa: #4b3d2c;
+    --livrify-marcador: #595218;
+    --livrify-borda: #8b7353;
+    --livrify-tab-ativo-texto: #ffffff;
+    --livrify-tab-ativo-fundo: rgb(158 131 94 / 0.42);
+  }
+}

@@ -1,0 +1,6 @@
+<ion-app>
+  <ion-router-outlet></ion-router-outlet>
+  @if (mostrarSplash()) {
+    <app-splash-overlay (concluido)="fecharSplash()"></app-splash-overlay>
+  }
+</ion-app>

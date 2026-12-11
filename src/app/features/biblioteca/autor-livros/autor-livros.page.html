@@ -1,0 +1,33 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/autores"></ion-back-button>
+    </ion-buttons>
+    <ion-title>{{ nomeAutor() }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding">
+  <div class="conteudo-estreito">
+    <header class="cabecalho-autor">
+      <h1 class="livrify-titulo">{{ nomeAutor() }}</h1>
+      <p>
+        Livrify library · {{ livrosDoAutor().length }}
+        {{ livrosDoAutor().length === 1 ? 'book' : 'books' }}
+      </p>
+    </header>
+
+    @if (livrosDoAutor().length === 0) {
+      <p class="estado-vazio">Sem livros registados para este autor.</p>
+    } @else {
+      <div class="grelha-autor">
+        @for (livro of livrosDoAutor(); track livro.id) {
+          <a [routerLink]="['/livro', livro.id]" class="cartao-livro">
+            <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+            <span class="livro-titulo">{{ livro.titulo }}</span>
+          </a>
+        }
+      </div>
+    }
+  </div>
+</ion-content>

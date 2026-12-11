@@ -1,0 +1,36 @@
+.barra-pesquisa {
+  margin-block-end: 1rem;
+}
+
+.lista-autores-cartao {
+  padding: 0.25rem 0.5rem;
+}
+
+.lista-autores-cartao ion-list,
+.lista-autores-cartao ion-item {
+  --background: transparent;
+}
+
+.capas-pilha {
+  display: flex;
+  align-items: center;
+  min-inline-size: 44px;
+}
+
+.capa-pequena {
+  inline-size: 28px;
+  block-size: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.25);
+  background: #d9d9d9;
+}
+
+.capa-pequena + .capa-pequena {
+  margin-inline-start: -14px;
+}
+
+.contagem-livros {
+  font-size: 0.85rem;
+  color: var(--livrify-texto-suave);
+}

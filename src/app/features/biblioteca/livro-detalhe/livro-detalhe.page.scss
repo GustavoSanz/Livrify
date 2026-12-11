@@ -1,0 +1,83 @@
+.topo-fechar {
+  display: flex;
+  justify-content: flex-start;
+  padding-block-start: env(safe-area-inset-top);
+  margin-block-start: 0.25rem;
+}
+
+.botao-circular {
+  --background: rgb(158 131 94 / 0.45);
+  --color: var(--livrify-texto);
+  inline-size: 42px;
+  block-size: 42px;
+}
+
+.detalhe-cabecalho {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.capa-destaque {
+  inline-size: 175px;
+  max-inline-size: 55%;
+}
+
+.titulo-livro {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1.55rem;
+  line-height: 1.2;
+}
+
+.autor-livro {
+  margin: 0 0 1rem;
+  color: var(--livrify-texto-suave);
+  font-size: 1.05rem;
+}
+
+.acao-principal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
+.botao-primario {
+  min-inline-size: 150px;
+}
+
+.formato-info {
+  margin: 0.65rem 0 1rem;
+  color: var(--livrify-texto-suave);
+  font-size: 0.85rem;
+}
+
+.sinopse-cartao {
+  margin-block-end: 0.85rem;
+}
+
+.sinopse-cartao h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  color: var(--livrify-texto-suave);
+}
+
+.sinopse-cartao p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.meta-cartao {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  gap: 0.5rem;
+  border-radius: 24px;
+}
+
+.meta-label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--livrify-texto-suave);
+}

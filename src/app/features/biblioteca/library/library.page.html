@@ -1,0 +1,233 @@
+<ion-header class="ion-no-border cabecalho-fixo">
+  <div class="conteudo-estreito topo-library">
+    <h1 class="livrify-titulo titulo-pagina">Library</h1>
+    <div class="topo-acoes">
+      <ion-button fill="outline" size="small" shape="round" routerLink="/autores">
+        <ion-icon slot="start" name="people-outline"></ion-icon>
+        Authors
+      </ion-button>
+      <ion-button
+        fill="clear"
+        shape="round"
+        class="botao-perfil"
+        routerLink="/perfil"
+        aria-label="Abrir perfil"
+      >
+        <ion-icon slot="icon-only" name="person-outline"></ion-icon>
+      </ion-button>
+    </div>
+  </div>
+</ion-header>
+
+<ion-content class="livrify-fundo ion-padding-horizontal ion-padding-bottom">
+  <div class="conteudo-estreito">
+    <div class="filtros-linha" role="tablist" aria-label="Categorias de livros">
+      @for (cat of categorias; track cat) {
+        <ion-chip
+          [class.ativo]="categoriaAtiva() === cat"
+          (click)="selecionarCategoria(cat)"
+          [attr.aria-selected]="categoriaAtiva() === cat"
+        >
+          <ion-label>{{ cat }}</ion-label>
+        </ion-chip>
+      }
+    </div>
+
+    <search>
+      <form (ngSubmit)="pesquisarNaApi()" class="pesquisa-bloco">
+        <ion-searchbar
+          placeholder="Search in livrify library"
+          [(ngModel)]="pesquisa"
+          name="pesquisa"
+          enterkeyhint="search"
+          (keyup.enter)="pesquisarNaApi()"
+          class="barra-pesquisa"
+        ></ion-searchbar>
+
+        <div class="acoes-pesquisa">
+          <ion-button
+            type="button"
+            size="small"
+            shape="round"
+            color="secondary"
+            [disabled]="aRecomendar()"
+            (click)="pedirRecomendacoes()"
+          >
+            @if (aRecomendar()) {
+              <ion-spinner name="crescent" slot="start"></ion-spinner>
+            } @else {
+              <ion-icon slot="start" name="sparkles-outline"></ion-icon>
+            }
+            Recomendar com IA
+          </ion-button>
+
+          <ion-button
+            type="submit"
+            size="small"
+            fill="solid"
+            shape="round"
+            [disabled]="aPesquisarApi()"
+          >
+            @if (aPesquisarApi()) {
+              <ion-spinner name="crescent" slot="start"></ion-spinner>
+            } @else {
+              <ion-icon slot="start" name="globe-outline"></ion-icon>
+            }
+            Procurar Online
+          </ion-button>
+        </div>
+      </form>
+    </search>
+
+    @if (erroApi()) {
+      <p class="aviso-api">{{ erroApi() }}</p>
+    }
+
+    @if (aRecomendar()) {
+      <section class="livrify-cartao estado-loading" aria-live="polite">
+        <ion-spinner name="crescent" color="primary"></ion-spinner>
+        <div>
+          <strong>A gerar recomendações com IA...</strong>
+          <p>A consultar o servidor Ollama (pode demorar alguns segundos).</p>
+        </div>
+      </section>
+    }
+
+    @if (aPesquisarApi()) {
+      <section class="livrify-cartao estado-loading" aria-live="polite">
+        <ion-spinner name="crescent" color="primary"></ion-spinner>
+        <div>
+          <strong>A pesquisar livros online...</strong>
+        </div>
+      </section>
+    }
+
+    @if (recomendacoes().length > 0) {
+      <section class="livrify-cartao secao-espaco">
+        <h2 class="livrify-titulo secao-titulo">Sugestões para ti</h2>
+        @for (rec of recomendacoes(); track rec.titulo) {
+          <div class="item-recomendacao">
+            <strong>{{ rec.titulo }}</strong> — {{ rec.autor }}
+            <p>{{ rec.motivo }}</p>
+            <ion-button
+              type="button"
+              size="small"
+              fill="outline"
+              shape="round"
+              (click)="procurarRecomendado(rec.titulo)"
+            >
+              Procurar na biblioteca
+            </ion-button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (resultadosApi().length > 0) {
+      <section class="livrify-cartao secao-espaco">
+        <div class="secao-api-topo">
+          <h2 class="livrify-titulo">Resultados Online</h2>
+          <ion-button fill="clear" size="small" type="button" (click)="resultadosApi.set([])">
+            Fechar
+          </ion-button>
+        </div>
+
+        <div class="lista-api">
+          @for (item of resultadosApi(); track item.chaveApi) {
+            <div class="item-api" (click)="verLivroOnline(item)">
+              <img [src]="item.capaUrl" [alt]="'Capa de ' + item.titulo" class="capa-mini" />
+              <div class="item-api-texto">
+                <strong>{{ item.titulo }}</strong>
+                <span>{{ item.autor }} · {{ item.anoPublicado }}</span>
+                @if (item.livroCompleto) {
+                  <ion-badge color="success" class="badge-completo">Texto completo</ion-badge>
+                }
+              </div>
+              <div class="item-api-acoes">
+                <ion-button
+                  size="small"
+                  shape="round"
+                  type="button"
+                  (click)="verLivroOnline(item); $event.stopPropagation()"
+                >
+                  <ion-icon slot="start" name="eye-outline"></ion-icon>
+                  Ver
+                </ion-button>
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  shape="round"
+                  type="button"
+                  (click)="importarLivro(item, $event)"
+                  aria-label="Adicionar à biblioteca"
+                >
+                  <ion-icon slot="icon-only" name="add-circle-outline"></ion-icon>
+                </ion-button>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (!pesquisa().trim() && categoriaAtiva() === 'All' && paraTi().length > 0) {
+      <section class="secao-espaco">
+        <h2 class="livrify-titulo secao-titulo">For You</h2>
+        <div class="faixa-for-you">
+          @for (livro of paraTi(); track livro.id) {
+            <a [routerLink]="['/livro', livro.id]" class="cartao-for-you cartao-livro">
+              <div class="capa-caixa">
+                <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+                @if (livro.livroCompleto) {
+                  <ion-badge color="success" class="badge-offline">Full</ion-badge>
+                }
+              </div>
+              <span class="livro-titulo">{{ livro.titulo }}</span>
+              <span class="livro-autor">{{ livro.autor }}</span>
+            </a>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="livrify-cartao">
+      <div class="catalogo-topo">
+        <span>{{ livrosFiltrados().length }} livros</span>
+        @if (categoriaAtiva() !== 'All' || pesquisa()) {
+          <ion-button
+            fill="clear"
+            size="small"
+            type="button"
+            (click)="categoriaAtiva.set('All'); pesquisa.set('')"
+          >
+            Limpar filtros
+          </ion-button>
+        }
+      </div>
+
+      @if (livrosFiltrados().length === 0) {
+        <div class="estado-vazio">
+          <p>Nenhum livro encontrado na tua biblioteca.</p>
+          <p>Carrega em <strong>Procurar Online</strong> acima para encontrar mais livros.</p>
+        </div>
+      } @else {
+        <div class="grelha-livros">
+          @for (livro of livrosFiltrados(); track livro.id) {
+            <a [routerLink]="['/livro', livro.id]" class="cartao-livro">
+              <div class="capa-caixa">
+                <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+                @if (livro.descarregado) {
+                  <ion-badge color="secondary" class="badge-offline">
+                    <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+                  </ion-badge>
+                }
+              </div>
+              <span class="livro-titulo">{{ livro.titulo }}</span>
+              <span class="livro-autor">{{ livro.autor }}</span>
+            </a>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</ion-content>

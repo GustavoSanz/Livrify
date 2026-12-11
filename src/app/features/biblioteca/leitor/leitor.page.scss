@@ -1,0 +1,102 @@
+.leitor-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block-start: env(safe-area-inset-top);
+  margin-block-end: 1rem;
+}
+
+.subtitulo {
+  font-size: 0.9rem;
+  color: var(--livrify-texto-suave);
+  font-style: italic;
+}
+
+.topo-botoes {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.botao-circular {
+  --background: rgb(158 131 94 / 0.45);
+  --color: var(--livrify-texto);
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.vista-capa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.capa-leitor {
+  inline-size: 240px;
+  max-inline-size: 72%;
+  cursor: pointer;
+}
+
+.barra-lateral {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.paginacao {
+  margin: 0;
+  color: var(--livrify-texto-suave);
+  font-size: 0.95rem;
+}
+
+.folha-leitura {
+  padding: 1.25rem;
+}
+
+.folha-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.folha-cabecalho h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.capitulo-nome {
+  margin: 0.15rem 0 0.75rem;
+  font-weight: 600;
+  color: var(--livrify-texto-suave);
+}
+
+.dica-destaque {
+  font-size: 0.8rem;
+  color: var(--livrify-texto-suave);
+  margin-block: 0 0.75rem;
+}
+
+.paragrafo {
+  margin: 0 0 0.85rem;
+  line-height: 1.6;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.paragrafo.destacado {
+  background: var(--livrify-marcador);
+}
+
+.controlos-leitor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-block-start: 1.25rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--livrify-borda) 30%, transparent);
+}
