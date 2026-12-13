@@ -64,7 +64,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-block-start: max(2.25rem, calc(env(safe-area-inset-top) + 0.85rem));
+  padding-block-start: max(2.25rem, calc(var(--livrify-topo-seguro) + 0.85rem));
   padding-inline: 1.5rem;
 }
 
@@ -88,7 +88,7 @@
 .onboarding-saltar {
   position: absolute;
   inset-inline-end: 1.25rem;
-  inset-block-start: max(2.4rem, calc(env(safe-area-inset-top) + 1rem));
+  inset-block-start: max(2.4rem, calc(var(--livrify-topo-seguro) + 1rem));
   border: 0;
   background: rgb(0 0 0 / 0.28);
   color: rgb(255 255 255 / 0.9);
@@ -112,7 +112,7 @@
   inline-size: 100%;
   max-inline-size: 28rem;
   margin-inline: auto;
-  padding: 0 1.75rem max(2.25rem, calc(env(safe-area-inset-bottom) + 1.5rem));
+  padding: 0 1.75rem max(2.25rem, calc(var(--livrify-fundo-seguro) + 1.5rem));
 }
 
 .onboarding-texto-pilha {
@@ -230,8 +230,8 @@
   min-block-size: 100dvh;
   max-inline-size: 28rem;
   margin-inline: auto;
-  padding: max(1.75rem, calc(env(safe-area-inset-top) + 0.75rem)) 1.5rem
-    max(2rem, calc(env(safe-area-inset-bottom) + 1rem));
+  padding: max(1.75rem, calc(var(--livrify-topo-seguro) + 0.75rem)) 1.5rem
+    max(2rem, calc(var(--livrify-fundo-seguro) + 1rem));
   display: flex;
   flex-direction: column;
 }

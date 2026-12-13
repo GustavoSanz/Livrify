@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c4338"/>
+      <stop offset="100%" stop-color="#192821"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="600" rx="22" fill="url(#bg)"/>
+  <rect x="22" y="22" width="356" height="556" rx="14" fill="none" stroke="#d8be96" stroke-opacity="0.38" stroke-width="2"/>
+  <ellipse cx="200" cy="182" rx="74" ry="22" fill="#3a594a" stroke="#e4cfa8" stroke-width="2.5"/>
+  <path d="M126 182 v78 c0 12 33 22 74 22 s74 -10 74 -22 v-78" fill="none" stroke="#e4cfa8" stroke-width="2.5"/>
+  <path d="M126 220 c0 12 33 22 74 22 s74 -10 74 -22" fill="none" stroke="#e4cfa8" stroke-width="2" opacity="0.8"/>
+  <text x="200" y="92" text-anchor="middle" fill="#d8be96" font-family="Georgia, serif" font-size="16" letter-spacing="4">GITHUB • IME-USP</text>
+  <text x="200" y="382" text-anchor="middle" fill="#fff8ee" font-family="Georgia, serif" font-size="29" font-weight="bold">Introdução a</text>
+  <text x="200" y="422" text-anchor="middle" fill="#cfe5d8" font-family="Georgia, serif" font-size="29" font-weight="bold">Banco de Dados</text>
+  <line x1="115" y1="458" x2="285" y2="458" stroke="#d8be96" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="200" y="495" text-anchor="middle" fill="#dfd3c2" font-family="sans-serif" font-size="18">João Eduardo Ferreira</text>
+  <text x="200" y="542" text-anchor="middle" fill="#a8c9b8" font-family="sans-serif" font-size="13" letter-spacing="2">SQL &amp; MODELAÇÃO • TEXTO</text>
+</svg>

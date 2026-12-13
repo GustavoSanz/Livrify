@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4e3926"/>
+      <stop offset="100%" stop-color="#2a1d12"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="600" rx="22" fill="url(#bg)"/>
+  <rect x="22" y="22" width="356" height="556" rx="14" fill="none" stroke="#d8be96" stroke-opacity="0.4" stroke-width="2"/>
+  <rect x="112" y="155" width="176" height="145" rx="18" fill="#38281a" stroke="#d8be96" stroke-width="2.5"/>
+  <text x="200" y="238" text-anchor="middle" fill="#f3dfc1" font-family="monospace" font-size="48" font-weight="bold">&lt;/&gt;</text>
+  <text x="200" y="92" text-anchor="middle" fill="#d8be96" font-family="Georgia, serif" font-size="16" letter-spacing="4">GITHUB OPEN BOOKS</text>
+  <text x="200" y="382" text-anchor="middle" fill="#fff8ee" font-family="Georgia, serif" font-size="33" font-weight="bold">Aprenda a</text>
+  <text x="200" y="425" text-anchor="middle" fill="#e5c89f" font-family="Georgia, serif" font-size="34" font-weight="bold">Programar</text>
+  <line x1="115" y1="458" x2="285" y2="458" stroke="#d8be96" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="200" y="495" text-anchor="middle" fill="#dfd3c2" font-family="sans-serif" font-size="18">Henrique Dias</text>
+  <text x="200" y="542" text-anchor="middle" fill="#c5a479" font-family="sans-serif" font-size="13" letter-spacing="2">PT-PT • GUIA INTRODUTÓRIO</text>
+</svg>

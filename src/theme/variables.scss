@@ -43,4 +43,8 @@
   --livrify-borda: #a38763;
   --livrify-tab-ativo-texto: #382e21;
   --livrify-tab-ativo-fundo: rgb(158 131 94 / 0.28);
+  --livrify-safe-top: 0px;
+  --livrify-safe-bottom: 0px;
+  --livrify-topo-seguro: max(env(safe-area-inset-top, 0px), var(--livrify-safe-top, 0px));
+  --livrify-fundo-seguro: max(env(safe-area-inset-bottom, 0px), var(--livrify-safe-bottom, 0px));
 }

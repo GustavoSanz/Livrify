@@ -307,7 +307,7 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '430 kb',
     sinopse:
       'Thriller moderno sobre fusos horários globais, cultura de trabalho remoto, infiltração digital e escolhas pessoais (texto completo Creative Commons).',
-    capaUrl: 'https://archive.org/services/img/EasternStandardTribe',
+    capaUrl: 'https://covers.openlibrary.org/b/id/524280-L.jpg',
     totalPaginas: 240,
     paginaAtual: 1,
     descarregado: false,
@@ -324,6 +324,99 @@ const CATALOGO_INICIAL: Livro[] = [
         paragrafos: [
           'Art lives by GMT while working across continents, caught between rival digital tribes.',
           'Carrega em Download para ler o romance completo na íntegra dentro da app.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'aprenda-a-programar-pt',
+    titulo: 'Aprenda a Programar',
+    autor: 'Henrique Dias',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2015',
+    formato: 'PDF',
+    tamanho: '920 kb',
+    sinopse:
+      'Introdução clara e acessível à programação em português europeu (repositório aberto GitHub Free Programming Books), pronta para leitura e áudio dentro da app.',
+    capaUrl: 'assets/images/capa-programacao.svg',
+    totalPaginas: 120,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'GitHub Books',
+    textoUrl: 'pdf://https://henriquedias.com/downloads/aprenda_a_programar.pdf',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Programação', 'PT-PT', 'GitHub Books'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Introdução',
+        subtitulo: 'Henrique Dias (PT-PT)',
+        paragrafos: [
+          'Guia introdutório em português sobre lógica, algoritmos e fundamentos da programação.',
+          'Carrega em Download para converter o livro completo para capítulos de leitura e ouvir com Piper TTS.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'python-para-todos-pt',
+    titulo: 'Python Para Todos',
+    autor: 'Charles R. Severance',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2018',
+    formato: 'PDF',
+    tamanho: '2.4 mb',
+    sinopse:
+      'Curso completo de Python 3 e análise de dados em língua portuguesa (licença Creative Commons, GitHub Free Programming Books).',
+    capaUrl: 'assets/images/capa-python.svg',
+    totalPaginas: 240,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'GitHub Books',
+    textoUrl: 'pdf://https://do1.dr-chuck.com/pythonlearn/PT_br/pythonlearn.pdf',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Python', 'Programação', 'GitHub Books'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Por que devemos aprender a programar?',
+        subtitulo: 'Charles R. Severance',
+        paragrafos: [
+          'Aprender a pensar como programador abre portas para automatizar tarefas, analisar dados e construir aplicações modernas.',
+          'Carrega em Download na página do livro para descarregar todos os capítulos na íntegra.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'banco-dados-usp-pt',
+    titulo: 'Introdução a Banco de Dados',
+    autor: 'João Eduardo Ferreira (IME-USP)',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2016',
+    formato: 'PDF',
+    tamanho: '1.1 mb',
+    sinopse:
+      'Livro universitário aberto sobre modelação relacional, SQL, álgebra relacional e transações (GitHub Free Programming Books).',
+    capaUrl: 'assets/images/capa-bd.svg',
+    totalPaginas: 180,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'GitHub Books',
+    textoUrl: 'pdf://https://www.ime.usp.br/~jef/apostila.pdf',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Bases de Dados', 'SQL', 'GitHub Books'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Fundamentos de Bancos de Dados',
+        subtitulo: 'IME-USP',
+        paragrafos: [
+          'Estudo estruturado sobre modelos entidade-relacionamento, normalização e linguagem SQL.',
+          'Carrega em Download para extrair o conteúdo integral e ler offline na Livrify.',
         ],
       },
     ],
@@ -825,6 +918,7 @@ export class LivrosService {
 
     const tarefas: Promise<ResultadoApiLivro[]>[] = [
       this.pesquisarCatalogoOpenLibrary(query, modo),
+      this.pesquisarGitHubLivros(query),
     ];
     if (modo !== 'contemporaneos') {
       tarefas.push(this.pesquisarGutendex(query));
@@ -1081,12 +1175,65 @@ export class LivrosService {
     return [...atualizados, ...novos];
   }
 
+  private async pesquisarGitHubLivros(query: string): Promise<ResultadoApiLivro[]> {
+    const endpoints = Capacitor.isNativePlatform()
+      ? [`${PROXY_FUNNEL}/github-livros?q=${encodeURIComponent(query)}`]
+      : [
+          `${PROXY_LOCAL}/github-livros?q=${encodeURIComponent(query)}`,
+          `${PROXY_FUNNEL}/github-livros?q=${encodeURIComponent(query)}`,
+        ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        if (res.ok) {
+          const dados = (await res.json()) as { results?: ResultadoApiLivro[] };
+          if (Array.isArray(dados?.results)) {
+            return dados.results;
+          }
+        }
+      } catch {
+        // tenta próximo endpoint
+      }
+    }
+    return [];
+  }
+
   private async obterTextoLivro(textoUrl: string): Promise<string> {
     if (textoUrl.startsWith('ia://')) {
       const iaId = textoUrl.slice(5);
       return this.obterTextoInternetArchive(iaId);
     }
+    if (textoUrl.startsWith('pdf://')) {
+      const pdfUrl = textoUrl.slice(6);
+      return this.obterTextoPdfProxy(pdfUrl);
+    }
     return this.obterTextoUrlDireta(textoUrl);
+  }
+
+  private async obterTextoPdfProxy(pdfUrl: string): Promise<string> {
+    const proxies = Capacitor.isNativePlatform()
+      ? [`${PROXY_FUNNEL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`]
+      : [
+          `${PROXY_LOCAL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`,
+          `${PROXY_FUNNEL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`,
+        ];
+
+    for (const endpoint of proxies) {
+      try {
+        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(45000) });
+        if (resposta.ok) {
+          const texto = await resposta.text();
+          if (texto.length > 200) {
+            return texto;
+          }
+        }
+      } catch {
+        // tenta próximo endpoint
+      }
+    }
+
+    throw new Error('Não foi possível extrair o texto deste PDF do GitHub agora.');
   }
 
   private async obterTextoInternetArchive(iaId: string): Promise<string> {

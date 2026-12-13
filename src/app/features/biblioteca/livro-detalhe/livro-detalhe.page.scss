@@ -1,7 +1,7 @@
 .topo-fechar {
   display: flex;
   justify-content: flex-start;
-  padding-block-start: env(safe-area-inset-top);
+  padding-block-start: var(--livrify-topo-seguro);
   margin-block-start: 0.25rem;
 }
 
