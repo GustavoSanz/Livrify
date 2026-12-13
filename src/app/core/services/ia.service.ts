@@ -59,16 +59,14 @@ export class IaService {
   }> {
     await this.carregarConfig();
 
-    const apiKeyGemini = this.audiolivro.config().geminiApiKey.trim();
-
-    // 1) Via proxy Livrify (/ia-recomendar) — resolve o erro 403 Forbidden do Ollama no Tailscale Funnel
+    // 1) Via proxy Livrify (/ia-recomendar) — Ollama local / servidor
     const proxies = this.obterCandidatosProxy();
     for (const base of proxies) {
       try {
         const res = await this.postJson<RespostaProxyIa>(
           `${base}/ia-recomendar`,
           { livrosBase },
-          apiKeyGemini ? { 'x-goog-api-key': apiKeyGemini } : undefined,
+          undefined,
           45000,
         );
         if (Array.isArray(res.recomendacoes) && res.recomendacoes.length > 0) {
@@ -98,18 +96,7 @@ export class IaService {
       }
     }
 
-    // 3) Fallback direto para Gemini caso exista API Key no telemóvel
-    if (apiKeyGemini) {
-      try {
-        const lista = await this.consultarGeminiDireto(livrosBase, apiKeyGemini);
-        if (lista.length > 0) {
-          return { lista, usouOllama: false, motor: 'gemini' };
-        }
-      } catch {
-        // Cai no fallback local abaixo
-      }
-    }
-
+    // 3) Fallback local curado caso o servidor esteja offline
     return {
       usouOllama: false,
       motor: 'local',
@@ -124,7 +111,6 @@ export class IaService {
     tituloLivro?: string;
   }): Promise<{ texto: string; motor: MotorRecomendacao }> {
     await this.carregarConfig();
-    const apiKeyGemini = this.audiolivro.config().geminiApiKey.trim();
 
     const proxies = this.obterCandidatosProxy();
     for (const base of proxies) {
@@ -132,7 +118,7 @@ export class IaService {
         const res = await this.postJson<RespostaAssistenteFrase>(
           `${base}/ia-frase`,
           params,
-          apiKeyGemini ? { 'x-goog-api-key': apiKeyGemini } : undefined,
+          undefined,
           45000,
         );
         if (res.resposta?.trim()) {
@@ -146,54 +132,11 @@ export class IaService {
       }
     }
 
-    if (apiKeyGemini) {
-      try {
-        const texto = await this.assistirFraseGeminiDireto(params, apiKeyGemini);
-        if (texto) {
-          return { texto, motor: 'gemini' };
-        }
-      } catch {
-        // Fallback abaixo
-      }
-    }
-
     return {
       motor: 'local',
       texto:
-        'A IA (Ollama / Gemini) não está ligada neste momento. Liga o servidor no PC (scripts/iniciar-ollama.bat) ou adiciona uma Gemini API Key para obter explicações, resumos e traduções automáticas desta frase.',
+        'A IA (Ollama) não está ligada neste momento. Liga o servidor no PC (scripts/iniciar-ollama.bat) para obter explicações, resumos e traduções automáticas desta frase.',
     };
-  }
-
-  private async assistirFraseGeminiDireto(
-    params: { frase: string; acao: AcaoAssistenteFrase; pergunta?: string; tituloLivro?: string },
-    apiKey: string,
-  ): Promise<string> {
-    const contexto = params.tituloLivro ? ` do livro "${params.tituloLivro}"` : '';
-    const prompt =
-      params.acao === 'traduzir'
-        ? `Traduz para português (PT-PT) natural: "${params.frase}"`
-        : params.acao === 'resumir'
-          ? `Resume em 2 frases claras em português (PT-PT) este excerto${contexto}: "${params.frase}"`
-          : params.acao === 'perguntar' && params.pergunta
-            ? `Sobre o excerto${contexto} "${params.frase}", responde em português (PT-PT): ${params.pergunta}`
-            : `Explica de forma simples e envolvente em português (PT-PT) esta passagem${contexto}: "${params.frase}"`;
-
-    const dados = await this.postJson<Record<string, unknown>>(
-      GEMINI_INTERACTIONS_URL,
-      { model: 'gemini-4-hydrogen', input: prompt },
-      { 'x-goog-api-key': apiKey },
-      25000,
-    );
-    const blocos: Array<{ type?: string; text?: string }> = [];
-    const steps = dados?.['steps'];
-    if (Array.isArray(steps)) {
-      for (const passo of steps as Array<{ content?: unknown }>) {
-        if (Array.isArray(passo?.content)) blocos.push(...(passo.content as typeof blocos));
-      }
-    }
-    const outputs = dados?.['outputs'];
-    if (Array.isArray(outputs)) blocos.push(...(outputs as typeof blocos));
-    return String(blocos.filter((b) => b?.type === 'text' && b.text).at(-1)?.text ?? '').trim();
   }
 
   private obterCandidatosProxy(): string[] {

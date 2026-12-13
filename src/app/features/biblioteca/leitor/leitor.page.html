@@ -34,9 +34,6 @@
             (click)="alternarVista()"
           />
           <p class="paginacao">{{ item.paginaAtual }} of {{ item.totalPaginas }}</p>
-          <ion-button shape="round" (click)="alternarVista()">
-            Ler Chapter {{ indiceCapitulo() + 1 }}
-          </ion-button>
         </section>
       } @else if (capituloAtual(); as cap) {
         <article class="folha-leitura-figma animar-entrada">
@@ -100,9 +97,9 @@
         <button
           type="button"
           class="btn-circulo-bege"
-          [class.ativo-escuro]="mostrarIndiceCapitulos()"
-          (click)="mostrarIndiceCapitulos.set(!mostrarIndiceCapitulos()); mostrarListening.set(false)"
-          aria-label="Índice de capítulos"
+          [class.ativo-escuro]="!mostrarCapa() && !mostrarListening() && mostrarIndiceCapitulos()"
+          (click)="mostrarCapa() ? alternarVista() : mostrarIndiceCapitulos.set(!mostrarIndiceCapitulos()); mostrarListening.set(false)"
+          aria-label="Abrir capítulo ou índice"
         >
           <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
         </button>
@@ -111,7 +108,7 @@
           type="button"
           class="btn-circulo-bege"
           [class.ativo-escuro]="mostrarListening() || audiolivro.ativo()"
-          (click)="mostrarListening.set(!mostrarListening()); mostrarIndiceCapitulos.set(false)"
+          (click)="mostrarCapa() ? alternarVista() : null; mostrarListening.set(!mostrarListening()); mostrarIndiceCapitulos.set(false)"
           aria-label="Abrir Listening e Vozes"
         >
           <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
@@ -347,64 +344,33 @@
             }
           </div>
 
-          <button type="button" class="listening-sleep-row" (click)="alternarSleepTimer()">
+          <div class="listening-sleep-row" (click)="alternarSleepTimer()">
             <span class="sleep-esq">
               <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
               <strong>Sleep Timer</strong>
             </span>
             <span class="sleep-dir">
+              <ion-toggle
+                [checked]="audiolivro.sleepTimerOpcao() > 0"
+                (click)="$event.stopPropagation()"
+                (ionChange)="definirSleepTimerLigado($event.detail.checked)"
+              ></ion-toggle>
               <span>{{ rotuloSleepTimer() }}</span>
               <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
             </span>
-          </button>
+          </div>
 
           <button
             type="button"
-            class="listening-toggle-avancado"
-            (click)="mostrarAvancadoTts.set(!mostrarAvancadoTts())"
+            class="listening-remover-vozes"
+            (click)="alternarVozesNaturais()"
           >
-            {{ mostrarAvancadoTts() ? 'Ocultar Gemini AI Studio & Modo Teatro' : 'Personalizar Gemini 3.8 TTS & Modo Teatro' }}
+            {{
+              audiolivro.config().usarVozesNaturais
+                ? 'Natural voices Piper (' + (audiolivro.tamanhoPiperMb() || 360) + ' mb) · Mudar para offline'
+                : 'Ativar Natural voices Piper (' + (audiolivro.tamanhoPiperMb() || 360) + ' mb)'
+            }}
           </button>
-
-          @if (mostrarAvancadoTts()) {
-            <div class="listening-avancado">
-              <div class="estudio-chips">
-                @for (est of estilosNarracao; track est.id) {
-                  <button
-                    type="button"
-                    class="chip-estilo"
-                    [class.ativo]="audiolivro.config().estiloId === est.id"
-                    (click)="selecionarEstilo(est.id)"
-                  >
-                    {{ est.rotulo }}
-                  </button>
-                }
-              </div>
-
-              <div class="estudio-teatro-linha">
-                <div>
-                  <strong>Modo Teatro (2 Vozes)</strong>
-                  <span>Voz diferente para diálogos</span>
-                </div>
-                <ion-toggle
-                  [checked]="audiolivro.config().modoTeatro"
-                  (ionChange)="alternarModoTeatro($event.detail.checked)"
-                ></ion-toggle>
-              </div>
-
-              <div class="chave-input-linha">
-                <ion-input
-                  type="password"
-                  placeholder="Gemini API Key (AIza...)"
-                  [ngModel]="chaveApiRascunho()"
-                  (ngModelChange)="chaveApiRascunho.set($event)"
-                ></ion-input>
-                <ion-button size="small" shape="round" type="button" (click)="guardarChaveGemini()">
-                  <ion-icon slot="icon-only" name="checkmark-outline"></ion-icon>
-                </ion-button>
-              </div>
-            </div>
-          }
         </section>
       }
 

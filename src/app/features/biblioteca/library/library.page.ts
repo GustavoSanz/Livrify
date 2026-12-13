@@ -73,6 +73,10 @@ export class LibraryPage {
   readonly aRecomendar = signal(false);
 
   readonly paraTi = this.livrosService.paraTi;
+  readonly forYouExpandida = signal(false);
+  readonly paraTiVisiveis = computed(() =>
+    this.forYouExpandida() ? this.paraTi() : this.paraTi().slice(0, 6),
+  );
   readonly tagsUnicas = this.livrosService.tagsUnicas;
   readonly seriesUnicas = this.livrosService.seriesUnicas;
 

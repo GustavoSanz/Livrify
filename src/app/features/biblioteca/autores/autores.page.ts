@@ -2,17 +2,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  IonBackButton,
-  IonButtons,
+  IonButton,
   IonContent,
-  IonHeader,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
   IonSearchbar,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { arrowBackOutline, personOutline } from 'ionicons/icons';
 import { LivrosService } from '../../../core/services/livros.service';
 
 @Component({
@@ -22,16 +21,13 @@ import { LivrosService } from '../../../core/services/livros.service';
   imports: [
     FormsModule,
     RouterLink,
-    IonBackButton,
-    IonButtons,
+    IonButton,
     IonContent,
-    IonHeader,
+    IonIcon,
     IonItem,
     IonLabel,
     IonList,
     IonSearchbar,
-    IonTitle,
-    IonToolbar,
   ],
 })
 export class AutoresPage {
@@ -45,6 +41,10 @@ export class AutoresPage {
       .autores()
       .filter((a) => !termo || a.nome.toLowerCase().includes(termo));
   });
+
+  constructor() {
+    addIcons({ arrowBackOutline, personOutline });
+  }
 
   ionViewWillEnter(): void {
     void this.livrosService.carregar();

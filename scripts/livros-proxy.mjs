@@ -1,13 +1,16 @@
 // Servidor API + Proxy da Livrify (PostgreSQL via pgAdmin, livros completos e Gemini TTS).
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const { Pool } = pg;
 const PORTA = Number(process.env.PORT || 11435);
+const PIPER_VOICES_DIR = process.env.PIPER_VOICES_DIR?.trim() || 'E:\\PiperVoices';
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat';
 const STOPP_STORE_VERSION_URL = 'https://gustavosanz.github.io/Stopp-Store/store-version.json';
@@ -583,6 +586,124 @@ async function obterTextoInternetArchive(iaId) {
     throw new Error(`Archive download devolveu ${dlRes.status}`);
   }
   return limparTextoLivro(await dlRes.text());
+}
+
+const PIPER_VOICE_MAP = {
+  Heart: 'en_US-lessac-medium',
+  Sulafat: 'en_US-lessac-medium',
+  Bella: 'en_US-amy-medium',
+  Vindemiatrix: 'en_US-amy-medium',
+  Michael: 'en_US-ryan-medium',
+  Gacrux: 'en_US-ryan-medium',
+  Emma: 'en_GB-alba-medium',
+  Kore: 'en_GB-alba-medium',
+  George: 'en_GB-alan-medium',
+  Algenib: 'en_GB-alan-medium',
+};
+
+function obterEstadoPiper() {
+  if (!fs.existsSync(PIPER_VOICES_DIR)) {
+    return { disponivel: false, vozes: [], tamanhoMb: 0 };
+  }
+  const ficheiros = fs.readdirSync(PIPER_VOICES_DIR).filter((f) => f.endsWith('.onnx'));
+  let totalBytes = 0;
+  for (const f of ficheiros) {
+    try {
+      totalBytes += fs.statSync(path.join(PIPER_VOICES_DIR, f)).size;
+    } catch {
+      // ignora erro de stat
+    }
+  }
+  return {
+    disponivel: ficheiros.length > 0,
+    vozes: ficheiros.map((f) => f.replace(/\.onnx$/, '')),
+    tamanhoMb: Math.round(totalBytes / (1024 * 1024)),
+  };
+}
+
+function escolherModeloPiper(vozId, idioma) {
+  const lang = String(idioma || '').toLowerCase();
+  if (lang.startsWith('pt')) {
+    const ptPt = path.join(PIPER_VOICES_DIR, 'pt_PT-tugao-medium.onnx');
+    if (fs.existsSync(ptPt)) return ptPt;
+    const ptBr = path.join(PIPER_VOICES_DIR, 'pt_BR-faber-medium.onnx');
+    if (fs.existsSync(ptBr)) return ptBr;
+  }
+  const modeloNome = PIPER_VOICE_MAP[String(vozId || 'Heart')] || 'en_US-lessac-medium';
+  const caminho = path.join(PIPER_VOICES_DIR, `${modeloNome}.onnx`);
+  if (fs.existsSync(caminho)) return caminho;
+
+  const estado = obterEstadoPiper();
+  if (estado.vozes.length > 0) {
+    return path.join(PIPER_VOICES_DIR, `${estado.vozes[0]}.onnx`);
+  }
+  return null;
+}
+
+function sintetizarComPiper({ texto, vozId, idioma, velocidade }) {
+  return new Promise((resolve, reject) => {
+    const modeloPath = escolherModeloPiper(vozId, idioma);
+    if (!modeloPath) {
+      reject(new Error('Modelos Piper não encontrados em E:\\PiperVoices.'));
+      return;
+    }
+
+    const tmpWav = path.join(os.tmpdir(), `livrify-piper-${crypto.randomUUID()}.wav`);
+    const vel = Math.max(0.5, Math.min(2.2, Number(velocidade || 1)));
+    const lengthScale = (1 / vel).toFixed(2);
+    const pythonExe = process.env.PYTHON_EXE?.trim() || 'python';
+
+    const proc = spawn(
+      pythonExe,
+      ['-m', 'piper', '-m', modeloPath, '--length-scale', lengthScale, '-f', tmpWav],
+      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+    );
+
+    let stderr = '';
+    const timer = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        // ignora
+      }
+      reject(new Error('Timeout na síntese Piper.'));
+    }, 30000);
+
+    proc.stderr.on('data', (d) => {
+      stderr += d.toString();
+    });
+
+    proc.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+
+    proc.on('close', (code) => {
+      clearTimeout(timer);
+      try {
+        if (code !== 0 || !fs.existsSync(tmpWav)) {
+          reject(new Error(stderr.trim() || `Piper terminou com código ${code}`));
+          return;
+        }
+        const wavBuf = fs.readFileSync(tmpWav);
+        resolve({
+          audioBase64: wavBuf.toString('base64'),
+          mimeType: 'audio/wav',
+          motor: 'piper',
+          modelo: path.basename(modeloPath, '.onnx'),
+        });
+      } finally {
+        try {
+          if (fs.existsSync(tmpWav)) fs.unlinkSync(tmpWav);
+        } catch {
+          // ignora limpeza
+        }
+      }
+    });
+
+    proc.stdin.write(String(texto || '').trim() + '\n');
+    proc.stdin.end();
+  });
 }
 
 function extrairAudioGemini(respostaJson) {
@@ -1481,8 +1602,35 @@ const servidor = http.createServer(async (req, res) => {
       return;
     }
 
+    if (rota === '/tts-piper/estado' && req.method === 'GET') {
+      responderJson(res, 200, obterEstadoPiper());
+      return;
+    }
+
+    if (rota === '/tts-piper' && req.method === 'POST') {
+      const corpo = await lerCorpoJson(req);
+      const texto = String(corpo?.texto || '').trim();
+      if (!texto) {
+        responderJson(res, 400, { erro: 'Texto vazio para síntese.' });
+        return;
+      }
+      const audio = await sintetizarComPiper({
+        texto: texto.slice(0, 1200),
+        vozId: String(corpo?.vozId || 'Heart'),
+        idioma: String(corpo?.idioma || 'en-US'),
+        velocidade: Number(corpo?.velocidade || 1),
+      });
+      responderJson(res, 200, audio);
+      return;
+    }
+
     if (rota === '/tts-estado' && req.method === 'GET') {
-      responderJson(res, 200, { geminiConfigurado: Boolean(process.env.GEMINI_API_KEY?.trim()) });
+      const piper = obterEstadoPiper();
+      responderJson(res, 200, {
+        piperDisponivel: piper.disponivel,
+        tamanhoMb: piper.tamanhoMb,
+        geminiConfigurado: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      });
       return;
     }
 

@@ -17,7 +17,7 @@ export type EstiloNarracaoId =
   | 'vibrante'
   | 'personalizado';
 export type EstadoAudiolivro = 'parado' | 'a_gerar' | 'a_reproduzir' | 'pausado';
-export type MotorAudiolivro = 'gemini' | 'nativo';
+export type MotorAudiolivro = 'piper' | 'nativo';
 
 export interface VozGeminiOpcao {
   id: string;
@@ -56,6 +56,7 @@ export interface ConfigAudiolivro {
   modoTeatro: boolean;
   velocidade: number;
   preferirGemini: boolean;
+  usarVozesNaturais: boolean;
   vozNativaId: string;
 }
 
@@ -77,7 +78,7 @@ interface ItemAudioCache {
 
 export const VOZES_LISTENING: VozListeningOpcao[] = [
   {
-    id: 'Sulafat',
+    id: 'Heart',
     nome: 'Heart',
     regiao: 'American',
     geminiVoice: 'Sulafat',
@@ -86,7 +87,7 @@ export const VOZES_LISTENING: VozListeningOpcao[] = [
     pitchHint: 1.04,
   },
   {
-    id: 'Vindemiatrix',
+    id: 'Bella',
     nome: 'Bella',
     regiao: 'American',
     geminiVoice: 'Vindemiatrix',
@@ -95,7 +96,7 @@ export const VOZES_LISTENING: VozListeningOpcao[] = [
     pitchHint: 1.08,
   },
   {
-    id: 'Gacrux',
+    id: 'Michael',
     nome: 'Michael',
     regiao: 'American',
     geminiVoice: 'Gacrux',
@@ -104,7 +105,7 @@ export const VOZES_LISTENING: VozListeningOpcao[] = [
     pitchHint: 0.92,
   },
   {
-    id: 'Kore',
+    id: 'Emma',
     nome: 'Emma',
     regiao: 'British',
     geminiVoice: 'Kore',
@@ -113,7 +114,7 @@ export const VOZES_LISTENING: VozListeningOpcao[] = [
     pitchHint: 1.03,
   },
   {
-    id: 'Algenib',
+    id: 'George',
     nome: 'George',
     regiao: 'British',
     geminiVoice: 'Algenib',
@@ -182,13 +183,14 @@ export const ESTILOS_NARRACAO: EstiloNarracaoOpcao[] = [
 const CONFIG_PADRAO: ConfigAudiolivro = {
   geminiApiKey: '',
   modelo: 'gemini-3.8-flash-tts',
-  vozNarrador: 'Sulafat',
-  vozPersonagem: 'Puck',
+  vozNarrador: 'Heart',
+  vozPersonagem: 'Michael',
   estiloId: 'audiolivro',
   estiloPersonalizado: '',
-  modoTeatro: true,
+  modoTeatro: false,
   velocidade: 1.0,
-  preferirGemini: true,
+  preferirGemini: false,
+  usarVozesNaturais: true,
   vozNativaId: '',
 };
 
@@ -226,15 +228,19 @@ export class AudiolivroService {
   private readonly proxyGeminiDisponivelSignal = signal(false);
   readonly proxyGeminiDisponivel = this.proxyGeminiDisponivelSignal.asReadonly();
 
+  private readonly piperDisponivelSignal = signal(false);
+  readonly piperDisponivel = this.piperDisponivelSignal.asReadonly();
+
+  private readonly tamanhoPiperMbSignal = signal(0);
+  readonly tamanhoPiperMb = this.tamanhoPiperMbSignal.asReadonly();
+
   private readonly sleepTimerOpcaoSignal = signal<SleepTimerOpcao>(0);
   readonly sleepTimerOpcao = this.sleepTimerOpcaoSignal.asReadonly();
 
   private readonly sleepRestanteSegundosSignal = signal<number | null>(null);
   readonly sleepRestanteSegundos = this.sleepRestanteSegundosSignal.asReadonly();
 
-  readonly geminiConfigurado = computed(
-    () => Boolean(this.configSignal().geminiApiKey.trim()) || this.proxyGeminiDisponivelSignal(),
-  );
+  readonly geminiConfigurado = computed(() => this.piperDisponivelSignal());
 
   readonly ativo = computed(() => this.estadoSignal() !== 'parado');
 
@@ -372,12 +378,10 @@ export class AudiolivroService {
     this.pararInterno(false);
 
     const cfg = this.configSignal();
-    const voz = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador);
+    const voz = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador);
     const texto = voz
       ? `Hi, I am ${voz.nome}. Enjoy reading and listening to your favorite stories in Livrify.`
-      : cfg.modoTeatro
-        ? 'Abriu o livro antigo junto à janela. "Esta história vai ganhar voz própria!", murmurou com um sorriso.'
-        : 'Abriu o livro antigo junto à janela, deixando que cada palavra ganhasse vida e ritmo próprio.';
+      : 'Abriu o livro antigo junto à janela, deixando que cada palavra ganhasse vida e ritmo próprio.';
 
     this.segmentos = [{ indice: 0, paragrafoIndex: 0, texto }];
     this.totalSegmentosSignal.set(1);
@@ -478,34 +482,32 @@ export class AudiolivroService {
       this.indiceSegmentoSignal.set(i);
       this.paragrafoAtivoSignal.set(seg.paragrafoIndex >= 0 ? seg.paragrafoIndex : null);
 
-      const usarGemini = this.configSignal().preferirGemini && this.geminiConfigurado();
-      let tocouViaGemini = false;
+      const usarPiper = this.configSignal().usarVozesNaturais;
+      let tocouViaPiper = false;
 
-      if (usarGemini) {
+      if (usarPiper) {
         try {
           this.estadoSignal.set('a_gerar');
-          const itemAudio = await this.obterAudioGemini(seg.texto);
+          const itemAudio = await this.obterAudioPiper(seg.texto);
           if (token !== this.execucaoId) return;
 
           // Pré-carrega o segmento seguinte enquanto o atual é reproduzido
           const proximo = this.segmentos[i + 1];
           if (proximo) {
-            void this.obterAudioGemini(proximo.texto).catch(() => undefined);
+            void this.obterAudioPiper(proximo.texto).catch(() => undefined);
           }
 
-          this.motorAtivoSignal.set('gemini');
-          this.dialogoAtivoSignal.set(itemAudio.temDialogo);
+          this.motorAtivoSignal.set('piper');
+          this.dialogoAtivoSignal.set(false);
           this.estadoSignal.set('a_reproduzir');
           await this.reproduzirBlobUrl(itemAudio.blobUrl, token);
-          tocouViaGemini = true;
-        } catch (erro) {
+          tocouViaPiper = true;
+        } catch {
           if (token !== this.execucaoId) return;
-          const msg = erro instanceof Error ? erro.message : 'Gemini TTS indisponível';
-          this.avisoMotorSignal.set(`Voz Gemini indisponível (${msg}). A usar voz do dispositivo.`);
         }
       }
 
-      if (!tocouViaGemini) {
+      if (!tocouViaPiper) {
         if (token !== this.execucaoId) return;
         this.motorAtivoSignal.set('nativo');
         this.dialogoAtivoSignal.set(false);
@@ -560,7 +562,9 @@ export class AudiolivroService {
   private async reproduzirNativo(texto: string, token: number): Promise<void> {
     const cfg = this.configSignal();
     const estilo = this.obterEstiloAtual();
-    const vozListening = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador);
+    const vozListening = VOZES_LISTENING.find(
+      (v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador || v.geminiVoice === cfg.vozNarrador,
+    );
     const idiomaTexto = this.detetarIdiomaSimples(texto);
     const idioma =
       idiomaTexto === 'en-US' && vozListening ? vozListening.idiomaPreferido : idiomaTexto;
@@ -1144,6 +1148,80 @@ export class AudiolivroService {
     return candidatas[0]?.id ?? null;
   }
 
+  private obterAudioPiper(texto: string): Promise<ItemAudioCache> {
+    const cfg = this.configSignal();
+    const vozListening = VOZES_LISTENING.find(
+      (v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador,
+    );
+    const vozId = vozListening?.nome ?? cfg.vozNarrador ?? 'Heart';
+    const idioma = this.detetarIdiomaSimples(texto);
+    const chave = `piper|${vozId}|${idioma}|${cfg.velocidade}|${texto}`;
+
+    const emCache = this.cacheAudio.get(chave);
+    if (emCache) {
+      return Promise.resolve(emCache);
+    }
+
+    const emCurso = this.pedidosEmCurso.get(chave);
+    if (emCurso) {
+      return emCurso;
+    }
+
+    const pedido = this.gerarAudioPiper(texto, vozId, idioma, cfg.velocidade)
+      .then((item) => {
+        this.guardarNaCache(chave, item);
+        return item;
+      })
+      .finally(() => {
+        this.pedidosEmCurso.delete(chave);
+      });
+
+    this.pedidosEmCurso.set(chave, pedido);
+    return pedido;
+  }
+
+  private async gerarAudioPiper(
+    texto: string,
+    vozId: string,
+    idioma: string,
+    velocidade: number,
+  ): Promise<ItemAudioCache> {
+    const candidatos = Capacitor.isNativePlatform()
+      ? [PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS]
+      : [PROXY_LOCAL_TTS, PROXY_FUNNEL_TTS];
+
+    let ultimoErro: Error | null = null;
+    for (const base of candidatos) {
+      try {
+        const res = await fetch(`${base}/tts-piper`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(25000),
+          body: JSON.stringify({ texto, vozId, idioma, velocidade }),
+        });
+        const dados = (await res.json().catch(() => ({}))) as {
+          audioBase64?: string;
+          mimeType?: string;
+          erro?: string;
+        };
+        if (!res.ok) {
+          throw new Error(dados?.erro || `Piper HTTP ${res.status}`);
+        }
+        if (dados.audioBase64) {
+          this.piperDisponivelSignal.set(true);
+          return {
+            blobUrl: this.base64ParaBlobUrl(dados.audioBase64, dados.mimeType || 'audio/wav'),
+            temDialogo: false,
+          };
+        }
+      } catch (erro) {
+        ultimoErro = erro instanceof Error ? erro : new Error('Piper indisponível');
+      }
+    }
+
+    throw ultimoErro ?? new Error('Servidor Piper indisponível');
+  }
+
   private async verificarProxyGemini(): Promise<void> {
     const candidatos = Capacitor.isNativePlatform()
       ? [PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS]
@@ -1151,18 +1229,17 @@ export class AudiolivroService {
 
     for (const base of candidatos) {
       try {
-        const res = await fetch(`${base}/tts-estado`, { signal: AbortSignal.timeout(2500) });
+        const res = await fetch(`${base}/tts-piper/estado`, { signal: AbortSignal.timeout(2500) });
         if (!res.ok) continue;
-        const dados = (await res.json()) as { geminiConfigurado?: boolean };
-        if (dados.geminiConfigurado) {
-          this.proxyGeminiDisponivelSignal.set(true);
-          return;
-        }
+        const dados = (await res.json()) as { disponivel?: boolean; tamanhoMb?: number };
+        this.piperDisponivelSignal.set(Boolean(dados.disponivel));
+        this.tamanhoPiperMbSignal.set(Number(dados.tamanhoMb || 0));
+        return;
       } catch {
         // Tenta o próximo endpoint
       }
     }
-    this.proxyGeminiDisponivelSignal.set(false);
+    this.piperDisponivelSignal.set(false);
   }
 
   private async carregarVozesNativas(): Promise<void> {

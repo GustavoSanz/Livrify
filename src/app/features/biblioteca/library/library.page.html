@@ -247,22 +247,36 @@
       </section>
     }
 
-    @if (!pesquisa().trim() && categoriaAtiva() === 'All' && paraTi().length > 0) {
-      <section class="secao-espaco">
-        <h2 class="livrify-titulo secao-titulo">For You</h2>
-        <div class="faixa-for-you">
-          @for (livro of paraTi(); track livro.id) {
-            <a [routerLink]="['/livro', livro.id]" class="cartao-for-you cartao-livro">
-              <div class="capa-caixa">
-                <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
-                @if (livro.livroCompleto) {
-                  <ion-badge color="success" class="badge-offline">Full</ion-badge>
-                }
-              </div>
-              <span class="livro-titulo">{{ livro.titulo }}</span>
-              <span class="livro-autor">{{ livro.autor }}</span>
-            </a>
+    @if (!pesquisa().trim() && categoriaAtiva() === 'All' && !filtroTag() && !filtroSerie() && !filtroFormato() && paraTi().length > 0) {
+      <section class="secao-espaco animar-entrada">
+        <div class="secao-for-you-topo">
+          <h2 class="livrify-titulo secao-titulo">For You · Recentes</h2>
+          @if (paraTi().length > 6) {
+            <button
+              type="button"
+              class="btn-ver-mais-foryou"
+              (click)="forYouExpandida.set(!forYouExpandida())"
+            >
+              {{ forYouExpandida() ? 'Ver menos' : 'Ver todos (' + paraTi().length + ')' }}
+            </button>
           }
+        </div>
+        <div class="livrify-cartao for-you-cartao">
+          <div class="grelha-livros">
+            @for (livro of paraTiVisiveis(); track livro.id) {
+              <a [routerLink]="['/livro', livro.id]" class="cartao-livro">
+                <div class="capa-caixa">
+                  <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+                  <span class="badge-ano">{{ livro.anoPublicado }}</span>
+                  @if (livro.livroCompleto) {
+                    <ion-badge color="success" class="badge-offline">Full</ion-badge>
+                  }
+                </div>
+                <span class="livro-titulo">{{ livro.titulo }}</span>
+                <span class="livro-autor">{{ livro.autor }}</span>
+              </a>
+            }
+          </div>
         </div>
       </section>
     }

@@ -6,10 +6,12 @@
 }
 
 .botao-circular {
-  --background: rgb(158 131 94 / 0.45);
-  --color: var(--livrify-texto);
+  --background: rgb(213 198 178);
+  --color: #231d15;
   inline-size: 42px;
   block-size: 42px;
+  border: 1px solid rgb(35 29 21 / 0.25);
+  border-radius: 50%;
 }
 
 .detalhe-cabecalho {
@@ -32,8 +34,9 @@
 
 .autor-livro {
   margin: 0 0 1rem;
+  font-family: 'Galada', cursive;
   color: var(--livrify-texto-suave);
-  font-size: 1.05rem;
+  font-size: 1.15rem;
 }
 
 .acao-principal {
@@ -44,13 +47,20 @@
 }
 
 .botao-primario {
-  min-inline-size: 150px;
+  min-inline-size: 185px;
+  --background: #c5b49b;
+  --background-activated: #b4a186;
+  --color: #231d15;
+  font-family: 'Galada', cursive;
+  font-size: 1.08rem;
+  text-transform: none;
 }
 
 .formato-info {
-  margin: 0.65rem 0 1rem;
+  margin: 0.7rem 0 1rem;
+  font-family: 'Galada', cursive;
   color: var(--livrify-texto-suave);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
 }
 
 .sinopse-cartao {
@@ -59,7 +69,8 @@
 
 .sinopse-cartao h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.05rem;
+  font-family: 'Galada', cursive;
+  font-size: 1.18rem;
   color: var(--livrify-texto-suave);
 }
 
@@ -74,10 +85,17 @@
   text-align: center;
   gap: 0.5rem;
   border-radius: 24px;
+
+  strong {
+    font-family: 'Galada', cursive;
+    font-weight: 400;
+    font-size: 1rem;
+  }
 }
 
 .meta-label {
   display: block;
-  font-size: 0.8rem;
+  font-family: 'Galada', cursive;
+  font-size: 0.88rem;
   color: var(--livrify-texto-suave);
 }

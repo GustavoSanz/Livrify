@@ -38,9 +38,6 @@ import {
 } from 'ionicons/icons';
 import {
   AudiolivroService,
-  ESTILOS_NARRACAO,
-  EstiloNarracaoId,
-  ModeloGeminiTts,
   SleepTimerOpcao,
   VOZES_LISTENING,
 } from '../../../core/services/audiolivro.service';
@@ -78,15 +75,13 @@ export class LeitorPage {
   readonly id = input.required<string>();
   readonly livro = computed(() => this.livrosService.obterPorId(this.id()));
 
-  readonly mostrarCapa = signal(false);
+  readonly mostrarCapa = signal(true);
   readonly indiceCapitulo = signal(0);
   readonly paragrafoDestacado = signal<number | null>(null);
   readonly textoSelecionado = signal('');
 
   readonly mostrarListening = signal(false);
-  readonly mostrarAvancadoTts = signal(false);
   readonly mostrarIndiceCapitulos = signal(false);
-  readonly chaveApiRascunho = signal('');
 
   readonly aConsultarIa = signal(false);
   readonly acaoIaAtual = signal<AcaoAssistenteFrase | null>(null);
@@ -96,7 +91,6 @@ export class LeitorPage {
   readonly perguntaIaTexto = signal('');
 
   protected readonly vozesListening = VOZES_LISTENING;
-  protected readonly estilosNarracao = ESTILOS_NARRACAO;
   protected readonly velocidadesListening = VELOCIDADES_LISTENING;
 
   readonly capituloAtual = computed(() => {
@@ -174,7 +168,6 @@ export class LeitorPage {
       this.textbookService.carregar(),
       this.audiolivro.carregarConfig(),
     ]);
-    this.chaveApiRascunho.set(this.audiolivro.config().geminiApiKey);
   }
 
   alternarVista(): void {
@@ -344,38 +337,19 @@ export class LeitorPage {
     this.audiolivro.definirSleepTimer(proximo);
   }
 
+  definirSleepTimerLigado(ligado: boolean): void {
+    this.audiolivro.definirSleepTimer(ligado ? 15 : 0);
+  }
+
   async selecionarVozNarrador(vozId: string): Promise<void> {
     await this.audiolivro.atualizarConfig({ vozNarrador: vozId });
   }
 
-  async selecionarVozPersonagem(vozId: string): Promise<void> {
-    await this.audiolivro.atualizarConfig({ vozPersonagem: vozId });
-  }
-
-  async selecionarEstilo(estiloId: EstiloNarracaoId): Promise<void> {
-    await this.audiolivro.atualizarConfig({ estiloId });
-  }
-
-  async atualizarEstiloPersonalizado(texto: string): Promise<void> {
-    await this.audiolivro.atualizarConfig({ estiloPersonalizado: texto });
-  }
-
-  async alternarModoTeatro(ativo: boolean): Promise<void> {
-    await this.audiolivro.atualizarConfig({ modoTeatro: ativo });
-  }
-
-  async selecionarModeloGemini(modelo: ModeloGeminiTts): Promise<void> {
-    await this.audiolivro.atualizarConfig({ modelo });
-  }
-
-  async guardarChaveGemini(): Promise<void> {
-    const limpa = this.chaveApiRascunho().trim();
-    await this.audiolivro.atualizarConfig({
-      geminiApiKey: limpa,
-      preferirGemini: true,
-    });
+  async alternarVozesNaturais(): Promise<void> {
+    const proximo = !this.audiolivro.config().usarVozesNaturais;
+    await this.audiolivro.atualizarConfig({ usarVozesNaturais: proximo });
     await this.feedback.sucesso(
-      limpa ? 'Chave Gemini TTS guardada!' : 'Chave Gemini removida (usará modo dispositivo).',
+      proximo ? 'Vozes naturais Piper ativadas!' : 'Modo de voz offline do dispositivo ativado.',
     );
   }
 

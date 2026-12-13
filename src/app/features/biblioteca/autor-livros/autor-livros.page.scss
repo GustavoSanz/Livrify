@@ -1,21 +1,50 @@
-.cabecalho-autor {
+.autor-envoltorio {
+  padding-block-start: max(0.75rem, env(safe-area-inset-top));
+}
+
+.cabecalho-autor-figma {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 56px;
+  margin-block-end: 1.5rem;
+}
+
+.btn-voltar-circular {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 50%;
+  border: 1px solid #231d15;
+  background: #d5c6b2;
+  color: #231d15;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.autor-titulos {
   text-align: center;
-  margin-block: 0.5rem 1.5rem;
-}
+  padding-inline: 3rem;
 
-.cabecalho-autor h1 {
-  margin: 0;
-  font-size: 1.75rem;
-}
+  h1 {
+    margin: 0;
+    font-size: 1.45rem;
+  }
 
-.cabecalho-autor p {
-  margin: 0.25rem 0 0;
-  color: var(--livrify-texto-suave);
-  font-size: 0.9rem;
+  p {
+    margin: 0.15rem 0 0;
+    font-family: 'Galada', cursive;
+    color: var(--livrify-texto-suave);
+    font-size: 0.9rem;
+  }
 }
 
 .grelha-autor {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
-  gap: 1rem 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem 0.75rem;
 }

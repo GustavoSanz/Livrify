@@ -66,7 +66,6 @@ export class PerfilPage {
 
   readonly utilizador = this.auth.utilizador;
   readonly modoServidor = this.auth.modoServidor;
-  readonly chaveGemini = signal('');
   readonly urlServidor = signal('');
   readonly aSincronizar = signal(false);
 
@@ -87,16 +86,7 @@ export class PerfilPage {
       this.api.iniciar(),
       this.atualizacao.carregarVersaoAtual(),
     ]);
-    this.chaveGemini.set(this.audiolivro.config().geminiApiKey);
     this.urlServidor.set(this.api.urlPersonalizado() || this.api.urlAtivo());
-  }
-
-  async guardarChaveGemini(): Promise<void> {
-    const limpa = this.chaveGemini().trim();
-    await this.audiolivro.atualizarConfig({ geminiApiKey: limpa, preferirGemini: true });
-    await this.feedback.sucesso(
-      limpa ? 'Chave Gemini TTS guardada!' : 'Chave Gemini removida.',
-    );
   }
 
   async testarVoz(): Promise<void> {

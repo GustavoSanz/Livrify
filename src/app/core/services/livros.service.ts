@@ -90,6 +90,15 @@ const CATALOGO_INICIAL: Livro[] = [
           'Cada página lembrava-lhes que crescer não significa ter pressa, mas sim aprender a reparar no que importa.',
         ],
       },
+      {
+        numero: 3,
+        titulo: 'Cartas de Verão',
+        subtitulo: 'A story of a mom and her daughter',
+        paragrafos: [
+          'Guardavam bilhetes dobrados dentro dos livros preferidos como quem esconde pequenos tesouros para o futuro.',
+          'Quando o vento soprava pela varanda, liam em voz alta os capítulos que mais as faziam rir.',
+        ],
+      },
     ],
   },
   {
@@ -119,6 +128,15 @@ const CATALOGO_INICIAL: Livro[] = [
         paragrafos: [
           'Há cidades que guardam a nossa voz mesmo quando partimos para longe durante anos.',
           'Ao abrir a janela de madeira antiga, o cheiro da chuva misturou-se com memórias de infância e páginas ainda por escrever.',
+        ],
+      },
+      {
+        numero: 2,
+        titulo: 'Dois Fuso-Horários',
+        subtitulo: 'Capítulo 2',
+        paragrafos: [
+          'Entre chamadas tardias e fotografias antigas, aprendemos que casa não é apenas um código postal, mas quem nos espera.',
+          'Cada rua nova parecia menos estranha quando levava um pedaço da sua história no bolso.',
         ],
       },
     ],
@@ -208,6 +226,68 @@ const CATALOGO_INICIAL: Livro[] = [
         paragrafos: [
           'Beneath the moonlight glinting off a student’s spectacles, science and magic collide in an unexpected beginning.',
           'Carrega em Download na página do livro para descarregar todos os capítulos completos gratuitamente.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'rapture-of-the-nerds-2012',
+    titulo: 'The Rapture of the Nerds',
+    autor: 'Cory Doctorow & Charles Stross',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2012',
+    formato: 'TXT',
+    tamanho: '690 kb',
+    sinopse:
+      'Comédia sci-fi moderna sobre inteligência artificial, tecnologia extrema e um jovem cético envolvido numa conspiração global (texto completo Creative Commons).',
+    capaUrl: 'https://covers.openlibrary.org/b/id/7250370-M.jpg',
+    totalPaginas: 352,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://RaptureOfTheNerds',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Sci-Fi', 'Humor', 'Contemporâneo'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Jury Duty at the End of History',
+        subtitulo: 'Cory Doctorow & Charles Stross',
+        paragrafos: [
+          'Huw is a technophobic twenty-something trying to live a quiet life in a world reshaped by exponential technology.',
+          'Carrega em Download na página do livro para descarregar e ler o romance completo.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'with-a-little-help-2011',
+    titulo: 'With a Little Help',
+    autor: 'Cory Doctorow',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2011',
+    formato: 'TXT',
+    tamanho: '520 kb',
+    sinopse:
+      'Coleção contemporânea de contos de ficção científica sobre juventude, cultura digital, liberdade e futuro (texto completo Creative Commons).',
+    capaUrl: 'https://covers.openlibrary.org/b/id/6734116-M.jpg',
+    totalPaginas: 280,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://WithALittleHelp',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Sci-Fi', 'Jovem Adulto', 'Contemporâneo'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: '0wnz0red',
+        subtitulo: 'Cory Doctorow',
+        paragrafos: [
+          'In a hyper-connected city, a group of young hackers discovers what happens when code starts rewriting human habits.',
+          'Carrega em Download para ler todos os contos desta coleção na íntegra.',
         ],
       },
     ],
@@ -506,11 +586,18 @@ export class LivrosService {
       .slice(0, 6),
   );
 
-  /** Sugestões curadas "For You" com livros completos prontos a ler */
+  /** Sugestões curadas "For You" priorizando livros recentes e completos */
   readonly paraTi = computed(() => {
     const lista = this.livrosSignal();
     const destacados = lista.filter((l) => l.paraTi || l.livroCompleto);
-    return (destacados.length > 0 ? destacados : lista).slice(0, 8);
+    const base = destacados.length > 0 ? destacados : lista;
+    return [...base]
+      .sort((a, b) => {
+        const anoA = Number.parseInt(a.anoPublicado, 10) || 0;
+        const anoB = Number.parseInt(b.anoPublicado, 10) || 0;
+        return anoB - anoA;
+      })
+      .slice(0, 12);
   });
 
   readonly livrosEmProgresso = computed(
