@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent } from '@ionic/angular';
 import { AuthService } from '../../../core/services/auth.service';
@@ -51,7 +51,6 @@ export class BoasVindasPage {
 
   protected readonly slides = SLIDES;
   protected readonly indice = signal(0);
-  protected readonly slideAtual = computed(() => this.slides[this.indice()] ?? this.slides[0]);
 
   private toqueInicialX = 0;
 

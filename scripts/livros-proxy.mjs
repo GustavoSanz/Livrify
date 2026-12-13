@@ -160,34 +160,53 @@ function validarToken(req) {
   return dados?.sub ? String(dados.sub) : null;
 }
 
-async function autenticarOuCriarUtilizadorGoogle(db, { subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
+async function procurarUtilizadorGoogle(db, { subGoogle, emailGoogle, avatarGoogle }) {
   const busca = await db.query(
     'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE google_sub = $1 OR email = $2 LIMIT 1',
     [subGoogle, emailGoogle],
   );
 
-  let user = busca.rows[0];
+  const user = busca.rows[0];
   if (!user) {
-    const inserido = await db.query(
-      `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, nome, email, minutos_hoje`,
-      [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
-    );
-    user = inserido.rows[0];
-  } else {
-    const atualizado = await db.query(
-      `UPDATE public.utilizadores
-       SET google_sub = COALESCE(google_sub, $1),
-           avatar_url = COALESCE($2, avatar_url),
-           atualizado_em = now()
-       WHERE id = $3
-       RETURNING id, nome, email, minutos_hoje`,
-      [subGoogle, avatarGoogle, user.id],
-    );
-    user = atualizado.rows[0];
+    return null;
   }
-  return user;
+
+  const atualizado = await db.query(
+    `UPDATE public.utilizadores
+     SET google_sub = COALESCE(google_sub, $1),
+         avatar_url = COALESCE($2, avatar_url),
+         atualizado_em = now()
+     WHERE id = $3
+     RETURNING id, nome, email, minutos_hoje`,
+    [subGoogle, avatarGoogle, user.id],
+  );
+  return atualizado.rows[0];
+}
+
+async function criarUtilizadorGoogle(db, { subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
+  const existente = await procurarUtilizadorGoogle(db, { subGoogle, emailGoogle, avatarGoogle });
+  if (existente) {
+    return { user: existente, criada: false };
+  }
+
+  const inserido = await db.query(
+    `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, nome, email, minutos_hoje`,
+    [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
+  );
+  return { user: inserido.rows[0], criada: true };
+}
+
+function gerarRegistoTokenGoogle({ subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
+  return assinarPayload({
+    tipo: 'google-registo',
+    subGoogle,
+    emailGoogle,
+    nomeGoogle,
+    avatarGoogle,
+    exp: Date.now() + 10 * 60 * 1000,
+  });
 }
 
 function responderHtml(res, status, html) {
@@ -775,7 +794,7 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       return true;
     }
 
-    const { idToken } = await lerCorpoJson(req);
+    const { idToken, confirmarCriacao } = await lerCorpoJson(req);
     if (!idToken || typeof idToken !== 'string') {
       responderJson(res, 400, { erro: 'idToken em falta.' });
       return true;
@@ -801,15 +820,77 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       return true;
     }
 
-    const user = await autenticarOuCriarUtilizadorGoogle(db, {
+    const existente = await procurarUtilizadorGoogle(db, {
       subGoogle,
       emailGoogle,
-      nomeGoogle,
       avatarGoogle,
+    });
+
+    if (!existente && confirmarCriacao !== true) {
+      responderJson(res, 200, {
+        precisaRegisto: true,
+        emailGoogle,
+        nomeGoogle,
+        registoToken: gerarRegistoTokenGoogle({
+          subGoogle,
+          emailGoogle,
+          nomeGoogle,
+          avatarGoogle,
+        }),
+      });
+      return true;
+    }
+
+    const { user, criada } = existente
+      ? { user: existente, criada: false }
+      : await criarUtilizadorGoogle(db, {
+          subGoogle,
+          emailGoogle,
+          nomeGoogle,
+          avatarGoogle,
+        });
+
+    responderJson(res, 200, {
+      token: criarToken(user.id),
+      contaCriada: criada,
+      utilizador: {
+        id: user.id,
+        nome: user.nome,
+        email: user.email,
+        minutosHoje: user.minutos_hoje,
+      },
+    });
+    return true;
+  }
+
+  if (rota === '/api/auth/google/confirmar-registo' && req.method === 'POST') {
+    const db = exigirPool(res);
+    if (!db) return true;
+
+    const { registoToken } = await lerCorpoJson(req);
+    const dados = verificarPayloadAssinado(registoToken);
+    if (
+      !dados ||
+      dados.tipo !== 'google-registo' ||
+      !dados.emailGoogle ||
+      !dados.subGoogle
+    ) {
+      responderJson(res, 401, {
+        erro: 'Pedido de criação de conta expirado ou inválido. Tenta novamente.',
+      });
+      return true;
+    }
+
+    const { user, criada } = await criarUtilizadorGoogle(db, {
+      subGoogle: String(dados.subGoogle),
+      emailGoogle: String(dados.emailGoogle),
+      nomeGoogle: String(dados.nomeGoogle || 'Leitor Livrify'),
+      avatarGoogle: typeof dados.avatarGoogle === 'string' ? dados.avatarGoogle : null,
     });
 
     responderJson(res, 200, {
       token: criarToken(user.id),
+      contaCriada: criada,
       utilizador: {
         id: user.id,
         nome: user.nome,
@@ -880,12 +961,65 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       return true;
     }
 
-    const user = await autenticarOuCriarUtilizadorGoogle(db, {
+    const user = await procurarUtilizadorGoogle(db, {
       subGoogle,
       emailGoogle,
-      nomeGoogle,
       avatarGoogle,
     });
+
+    if (!user) {
+      const registoToken = gerarRegistoTokenGoogle({
+        subGoogle,
+        emailGoogle,
+        nomeGoogle,
+        avatarGoogle,
+      });
+
+      if (state.origem === 'android') {
+        const deepLink =
+          `pt.livrify.virtualbooks.app://oauth-callback?precisaRegisto=1` +
+          `&registoToken=${encodeURIComponent(registoToken)}` +
+          `&email=${encodeURIComponent(emailGoogle)}` +
+          `&nome=${encodeURIComponent(nomeGoogle)}`;
+        responderHtml(
+          res,
+          200,
+          `<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Livrify — Conta Google</title></head>
+<body style="font-family:sans-serif;text-align:center;padding:3rem 1.5rem;background:#f7efe3;color:#382e21;">
+  <h1 style="font-family:serif;font-size:2.4rem;margin-bottom:.5rem;">livrify</h1>
+  <p>A conta <strong>${emailGoogle.replace(/[<>&]/g, '')}</strong> ainda não tem registo.</p>
+  <p><a href="${deepLink}" style="display:inline-block;margin-top:1rem;padding:.9rem 1.8rem;border-radius:999px;background:#382e21;color:#fff;text-decoration:none;font-weight:600;">Continuar na Livrify</a></p>
+  <script>window.location.replace(${JSON.stringify(deepLink)});</script>
+</body></html>`,
+        );
+        return true;
+      }
+
+      responderHtml(
+        res,
+        200,
+        `<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><title>Livrify — Google</title></head>
+<body style="font-family:sans-serif;text-align:center;padding:3rem;background:#f7efe3;color:#382e21;">
+  <p>A voltar à Livrify...</p>
+  <script>
+    if (window.opener) {
+      window.opener.postMessage({
+        tipo: 'livrify-google-auth',
+        precisaRegisto: true,
+        registoToken: ${JSON.stringify(registoToken)},
+        emailGoogle: ${JSON.stringify(emailGoogle)},
+        nomeGoogle: ${JSON.stringify(nomeGoogle)}
+      }, '*');
+      window.close();
+    }
+  </script>
+</body></html>`,
+      );
+      return true;
+    }
 
     const livrifyToken = criarToken(user.id);
     if (state.origem === 'android') {
