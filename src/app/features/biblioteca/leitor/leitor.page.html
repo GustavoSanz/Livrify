@@ -26,14 +26,17 @@
       </header>
 
       @if (mostrarCapa()) {
-        <section class="vista-capa animar-entrada">
+        <section class="vista-capa animar-entrada" (click)="alternarVista()">
           <img
             [src]="item.capaUrl"
             [alt]="'Capa de ' + item.titulo"
             class="livrify-capa capa-leitor"
-            (click)="alternarVista()"
           />
           <p class="paginacao">{{ item.paginaAtual }} of {{ item.totalPaginas }}</p>
+          <button type="button" class="btn-abrir-capitulo-capa" (click)="alternarVista(); $event.stopPropagation()">
+            <ion-icon name="book-outline" aria-hidden="true"></ion-icon>
+            Abrir texto ({{ capituloAtual()?.titulo || 'Chapter 1' }})
+          </button>
         </section>
       } @else if (capituloAtual(); as cap) {
         <article class="folha-leitura-figma animar-entrada">
@@ -54,11 +57,11 @@
           @for (paragrafo of cap.paragrafos; track $index) {
             <p
               [id]="'paragrafo-' + $index"
+              [attr.data-paragrafo-idx]="$index"
               class="paragrafo-figma"
               [class.destacado]="paragrafoDestacado() === $index"
               [class.em-leitura]="audiolivro.paragrafoAtivo() === $index"
               (click)="selecionarParagrafo($index, paragrafo)"
-              (mouseup)="selecionarParagrafo($index, paragrafo)"
             >
               {{ paragrafo }}
             </p>
@@ -125,8 +128,8 @@
         </button>
       </aside>
 
-      <!-- Barra inferior compacta do leitor de áudio (Figma 32:617 / 62:298) -->
-      @if (audiolivro.ativo() || mostrarListening()) {
+      <!-- Barra inferior compacta e sempre visível do leitor de áudio (Figma 32:617 / 62:298) -->
+      @if (!mostrarCapa()) {
         <div class="player-capsula-figma" aria-live="polite">
           <button
             type="button"
@@ -142,7 +145,7 @@
             type="button"
             class="btn-play-escuro"
             (click)="alternarAudio(paragrafoDestacado() ?? 0)"
-            [attr.aria-label]="audiolivro.estado() === 'a_reproduzir' ? 'Pausar' : 'Reproduzir'"
+            [attr.aria-label]="audiolivro.estado() === 'a_reproduzir' ? 'Pausar' : 'Reproduzir capítulo'"
           >
             @if (audiolivro.estado() === 'a_gerar') {
               <ion-spinner name="crescent" color="light"></ion-spinner>
@@ -164,13 +167,24 @@
             <ion-icon name="play-forward-outline" aria-hidden="true"></ion-icon>
           </button>
 
-          <button type="button" class="pill-velocidade-mini" (click)="alternarVelocidade()">
+          <button
+            type="button"
+            class="pill-voz-mini"
+            (click)="mostrarListening.set(true); fecharPainelFrase()"
+            aria-label="Escolher voz Listening"
+          >
+            <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
+            <span>{{ vozAtivaNome() }}</span>
+          </button>
+
+          <button type="button" class="pill-velocidade-mini" (click)="alternarVelocidade()" aria-label="Mudar velocidade">
             {{ audiolivro.config().velocidade }}x
           </button>
 
           <button
             type="button"
             class="btn-icone-player"
+            [class.sleep-ativo]="audiolivro.sleepTimerOpcao() > 0"
             (click)="alternarSleepTimer()"
             [attr.aria-label]="'Sleep Timer: ' + rotuloSleepTimer()"
           >
@@ -318,6 +332,9 @@
                 <div class="listening-voz-nome">
                   <strong>{{ voz.nome }}</strong>
                   <span>{{ voz.regiao }}</span>
+                  @if (audiolivro.config().vozNarrador === voz.id) {
+                    <ion-icon name="checkmark-outline" class="voz-check" aria-hidden="true"></ion-icon>
+                  }
                 </div>
                 <button
                   type="button"
@@ -359,6 +376,14 @@
               <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
             </span>
           </div>
+
+          <button type="button" class="btn-ouvir-listening" (click)="comecarListeningDoInicio()">
+            <ion-icon
+              [name]="audiolivro.estado() === 'a_reproduzir' ? 'pause-outline' : 'play-outline'"
+              aria-hidden="true"
+            ></ion-icon>
+            {{ audiolivro.estado() === 'a_reproduzir' ? 'Pausar narração' : 'Ouvir este capítulo' }}
+          </button>
 
           <button
             type="button"

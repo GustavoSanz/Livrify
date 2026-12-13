@@ -42,37 +42,84 @@
   padding-block-end: 0.2rem;
 }
 
-.filtros-online {
+.barra-ferramentas-pesquisa {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-block: 0.5rem 0.2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-block-start: 0.45rem;
+}
+
+.filtros-online {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
 }
 
 .pill-modo {
-  border: 1px solid color-mix(in srgb, var(--livrify-borda) 45%, transparent);
-  background: var(--livrify-superficie);
-  color: var(--livrify-texto-suave);
+  border: 1px solid rgb(163 135 99 / 0.38);
+  background: rgb(255 255 255 / 0.72);
+  color: #5b4b38;
   border-radius: 999px;
-  padding: 0.28rem 0.7rem;
-  font-size: 0.74rem;
+  padding: 0.24rem 0.58rem;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 
   &.ativo {
-    background: var(--ion-color-secondary);
-    border-color: var(--ion-color-secondary);
-    color: #fff;
+    background: #382e21;
+    border-color: #382e21;
+    color: #fff8ee;
   }
 }
 
 .acoes-pesquisa {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  justify-content: flex-end;
-  margin-block: 0.45rem 0;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  margin-inline-start: auto;
+}
+
+.btn-acao-compacto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 30px;
+  padding-inline: 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgb(163 135 99 / 0.45);
+  background: #fffdf8;
+  color: #382e21;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+
+  ion-icon,
+  ion-spinner {
+    font-size: 0.9rem;
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+  }
+
+  &.btn-ia {
+    background: #dfd3c2;
+  }
+
+  &.btn-online {
+    background: #c5b49b;
+    border-color: #9e835e;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
 }
 
 ion-chip {
@@ -211,5 +258,8 @@ ion-chip.ativo {
   inset-block-end: 6px;
   inset-inline-end: 6px;
   border-radius: 999px;
-  padding: 0.2rem 0.4rem;
+  padding: 0.16rem 0.42rem;
+  font-size: 0.62rem;
+  --background: #382e21;
+  --color: #fff8ee;
 }

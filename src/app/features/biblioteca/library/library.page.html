@@ -78,80 +78,76 @@
           class="barra-pesquisa"
         ></ion-searchbar>
 
-        <div class="filtros-online">
-          <button
-            type="button"
-            class="pill-modo"
-            [class.ativo]="modoPesquisaOnline() === 'contemporaneos'"
-            (click)="modoPesquisaOnline.set('contemporaneos')"
-          >
-            Modernos (2000+)
-          </button>
-          <button
-            type="button"
-            class="pill-modo"
-            [class.ativo]="modoPesquisaOnline() === 'completos'"
-            (click)="modoPesquisaOnline.set('completos')"
-          >
-            Texto Completo
-          </button>
-          <button
-            type="button"
-            class="pill-modo"
-            [class.ativo]="modoPesquisaOnline() === 'todos'"
-            (click)="modoPesquisaOnline.set('todos')"
-          >
-            Todos
-          </button>
-        </div>
+        <div class="barra-ferramentas-pesquisa">
+          <div class="filtros-online">
+            <button
+              type="button"
+              class="pill-modo"
+              [class.ativo]="modoPesquisaOnline() === 'contemporaneos'"
+              (click)="modoPesquisaOnline.set('contemporaneos')"
+            >
+              Modernos
+            </button>
+            <button
+              type="button"
+              class="pill-modo"
+              [class.ativo]="modoPesquisaOnline() === 'completos'"
+              (click)="modoPesquisaOnline.set('completos')"
+            >
+              Completos
+            </button>
+            <button
+              type="button"
+              class="pill-modo"
+              [class.ativo]="modoPesquisaOnline() === 'todos'"
+              (click)="modoPesquisaOnline.set('todos')"
+            >
+              Todos
+            </button>
+          </div>
 
-        <div class="acoes-pesquisa">
-          <ion-button
-            type="button"
-            size="small"
-            fill="outline"
-            shape="round"
-            [disabled]="aImportarFicheiro()"
-            (click)="seletorFicheiro.click()"
-          >
-            @if (aImportarFicheiro()) {
-              <ion-spinner name="crescent" slot="start"></ion-spinner>
-            } @else {
-              <ion-icon slot="start" name="add-circle-outline"></ion-icon>
-            }
-            Importar EPUB/TXT
-          </ion-button>
+          <div class="acoes-pesquisa">
+            <button
+              type="button"
+              class="btn-acao-compacto"
+              [disabled]="aImportarFicheiro()"
+              (click)="seletorFicheiro.click()"
+            >
+              @if (aImportarFicheiro()) {
+                <ion-spinner name="crescent"></ion-spinner>
+              } @else {
+                <ion-icon name="add-circle-outline"></ion-icon>
+              }
+              EPUB/TXT
+            </button>
 
-          <ion-button
-            type="button"
-            size="small"
-            shape="round"
-            color="secondary"
-            [disabled]="aRecomendar()"
-            (click)="pedirRecomendacoes()"
-          >
-            @if (aRecomendar()) {
-              <ion-spinner name="crescent" slot="start"></ion-spinner>
-            } @else {
-              <ion-icon slot="start" name="sparkles-outline"></ion-icon>
-            }
-            IA
-          </ion-button>
+            <button
+              type="button"
+              class="btn-acao-compacto btn-ia"
+              [disabled]="aRecomendar()"
+              (click)="pedirRecomendacoes()"
+            >
+              @if (aRecomendar()) {
+                <ion-spinner name="crescent"></ion-spinner>
+              } @else {
+                <ion-icon name="sparkles-outline"></ion-icon>
+              }
+              IA
+            </button>
 
-          <ion-button
-            type="submit"
-            size="small"
-            fill="solid"
-            shape="round"
-            [disabled]="aPesquisarApi()"
-          >
-            @if (aPesquisarApi()) {
-              <ion-spinner name="crescent" slot="start"></ion-spinner>
-            } @else {
-              <ion-icon slot="start" name="globe-outline"></ion-icon>
-            }
-            Procurar Online
-          </ion-button>
+            <button
+              type="submit"
+              class="btn-acao-compacto btn-online"
+              [disabled]="aPesquisarApi()"
+            >
+              @if (aPesquisarApi()) {
+                <ion-spinner name="crescent"></ion-spinner>
+              } @else {
+                <ion-icon name="globe-outline"></ion-icon>
+              }
+              Online
+            </button>
+          </div>
         </div>
       </form>
     </search>
@@ -217,7 +213,7 @@
                 <strong>{{ item.titulo }}</strong>
                 <span>{{ item.autor }} · {{ item.anoPublicado }}</span>
                 @if (item.livroCompleto) {
-                  <ion-badge color="success" class="badge-completo">Texto completo</ion-badge>
+                  <ion-badge class="badge-completo">Texto completo</ion-badge>
                 }
               </div>
               <div class="item-api-acoes">
@@ -269,7 +265,7 @@
                   <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
                   <span class="badge-ano">{{ livro.anoPublicado }}</span>
                   @if (livro.livroCompleto) {
-                    <ion-badge color="success" class="badge-offline">Full</ion-badge>
+                    <ion-badge class="badge-offline">Full</ion-badge>
                   }
                 </div>
                 <span class="livro-titulo">{{ livro.titulo }}</span>

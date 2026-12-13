@@ -567,20 +567,29 @@ function limparTextoLivro(bruto) {
 }
 
 async function obterTextoInternetArchive(iaId) {
-  const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(iaId)}`);
+  const headers = {
+    'User-Agent': 'Livrify/1.4 (Android; Ionic)',
+    Accept: 'application/json, text/plain, */*',
+  };
+  const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(iaId)}`, {
+    headers,
+    signal: AbortSignal.timeout(12000),
+  });
   if (!metaRes.ok) {
     throw new Error(`Archive metadata devolveu ${metaRes.status}`);
   }
   const meta = await metaRes.json();
-  const ficheiros = (meta.files || []).filter((f) => f.name && f.name.endsWith('.txt'));
+  const ficheiros = (meta.files || []).filter(
+    (f) => f.name && f.name.endsWith('.txt') && !f.private && f.private !== 'true',
+  );
   if (ficheiros.length === 0) {
-    throw new Error('Sem ficheiro .txt disponível no Internet Archive.');
+    throw new Error('Este livro não tem ficheiro de texto público aberto no Internet Archive.');
   }
 
   const escolhido = ficheiros.find((f) => !f.name.endsWith('_djvu.txt')) || ficheiros[0];
   const dlRes = await fetch(
     `https://archive.org/download/${encodeURIComponent(iaId)}/${encodeURIComponent(escolhido.name)}`,
-    { redirect: 'follow' },
+    { headers, redirect: 'follow', signal: AbortSignal.timeout(20000) },
   );
   if (!dlRes.ok) {
     throw new Error(`Archive download devolveu ${dlRes.status}`);
@@ -1509,7 +1518,11 @@ const servidor = http.createServer(async (req, res) => {
         return;
       }
 
-      const resposta = await fetch(destino, { redirect: 'follow', signal: AbortSignal.timeout(20000) });
+      const resposta = await fetch(destino, {
+        headers: { 'User-Agent': 'Livrify/1.4 (Android; Ionic)', Accept: 'text/plain, */*' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(20000),
+      });
       if (!resposta.ok) {
         throw new Error(`Origem devolveu ${resposta.status}`);
       }

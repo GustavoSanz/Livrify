@@ -45,8 +45,13 @@ interface GutendexResposta {
   results?: GutendexLivro[];
 }
 
+interface ArchiveFile {
+  name?: string;
+  private?: boolean | string;
+}
+
 interface ArchiveMetadata {
-  files?: { name?: string }[];
+  files?: ArchiveFile[];
 }
 
 const CATALOGO_INICIAL: Livro[] = [
@@ -208,7 +213,7 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '2.9 mb',
     sinopse:
       'Versão moderna e viciante onde Harry cresce apaixonado por ciência e pensamento crítico ao entrar em Hogwarts — texto integral gratuito.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/10762583-M.jpg',
+    capaUrl: 'https://covers.openlibrary.org/b/id/8044459-L.jpg',
     totalPaginas: 660,
     paginaAtual: 1,
     descarregado: false,
@@ -293,33 +298,63 @@ const CATALOGO_INICIAL: Livro[] = [
     ],
   },
   {
-    id: 'blindsight-2006',
-    titulo: 'Blindsight',
-    autor: 'Peter Watts',
+    id: 'eastern-standard-tribe-2004',
+    titulo: 'Eastern Standard Tribe',
+    autor: 'Cory Doctorow',
     categoria: 'Contemporâneo',
-    anoPublicado: '2006',
+    anoPublicado: '2004',
     formato: 'TXT',
-    tamanho: '640 kb',
+    tamanho: '430 kb',
     sinopse:
-      'Thriller moderno de ficção científica sobre o primeiro contacto alienígena e consciência humana (licença Creative Commons, livro completo).',
-    capaUrl: 'https://covers.openlibrary.org/b/id/253096-M.jpg',
-    totalPaginas: 384,
+      'Thriller moderno sobre fusos horários globais, cultura de trabalho remoto, infiltração digital e escolhas pessoais (texto completo Creative Commons).',
+    capaUrl: 'https://archive.org/services/img/EasternStandardTribe',
+    totalPaginas: 240,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://blindsight00watt',
+    textoUrl: 'ia://EasternStandardTribe',
     livroCompleto: true,
     paraTi: true,
     tags: ['Sci-Fi', 'Thriller', 'Contemporâneo'],
-    serie: 'Firefall',
     capitulos: [
       {
         numero: 1,
-        titulo: 'Prologue: First Contact',
-        subtitulo: 'Peter Watts',
+        titulo: 'Chapter 1',
+        subtitulo: 'Cory Doctorow',
         paragrafos: [
-          'It didn’t start with fireflies. It started with sixty-five thousand probes falling into Earth’s atmosphere in a single synchronized flash.',
-          'Carrega em Download para ler o romance completo offline.',
+          'Art lives by GMT while working across continents, caught between rival digital tribes.',
+          'Carrega em Download para ler o romance completo na íntegra dentro da app.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'down-and-out-magic-kingdom-2003',
+    titulo: 'Down and Out in the Magic Kingdom',
+    autor: 'Cory Doctorow',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2003',
+    formato: 'TXT',
+    tamanho: '560 kb',
+    sinopse:
+      'Romance moderno de ficção científica num futuro onde o dinheiro deu lugar à reputação digital (Whuffie) e equipas disputam atrações clássicas — texto integral gratuito.',
+    capaUrl: 'https://archive.org/services/img/DownAndOutInTheMagicKingdom',
+    totalPaginas: 210,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://DownAndOutInTheMagicKingdom',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Sci-Fi', 'Contemporâneo', 'Jovem Adulto'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Chapter 1',
+        subtitulo: 'Cory Doctorow',
+        paragrafos: [
+          'I lived long enough to see the cure for death and to watch reputation become the only currency that mattered.',
+          'Carrega em Download para obter todos os capítulos completos offline.',
         ],
       },
     ],
@@ -334,15 +369,15 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '790 kb',
     sinopse:
       'Clássico intemporal passado entre Londres e Paris em tempos de revolução, contrastes sociais e sacrifício.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12693990-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/98/pg98.cover.medium.jpg',
     totalPaginas: 340,
     paginaAtual: 65,
     descarregado: false,
     adicionadoEm: 'Esta semana',
     tags: ['Contemporâneo', 'Romance'],
-    serie: 'Julia Kou Stories',
+    serie: 'Clássicos Ilustrados',
     ultimaLeituraEm: '2026-11-27T08:15:00.000Z',
-    textoUrl: 'ia://taleoftwocities00dick_0',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/98/pg98.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -368,12 +403,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '720 kb',
     sinopse:
       'Elizabeth Bennet e Fitzwilliam Darcy enfrentam o orgulho, os preconceitos sociais e os mal-entendidos do coração na Inglaterra georgiana.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12645114-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg',
     totalPaginas: 320,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://prideandprejudic42671gut',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/1342/pg1342.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -398,12 +433,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '410 kb',
     sinopse:
       'Bento Santiago revisita as memórias da sua juventude e da misteriosa Capitu numa das maiores obras da língua portuguesa.',
-    capaUrl: 'https://archive.org/services/img/domCasmurroMachado',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/55752/pg55752.cover.medium.jpg',
     totalPaginas: 256,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://domCasmurroMachado',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/55752/pg55752.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -428,12 +463,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '590 kb',
     sinopse:
       'Doze mistérios brilhantes resolvidos pelo detetive mais célebre de Baker Street e pelo fiel Dr. Watson.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12621353-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg',
     totalPaginas: 307,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://adventuresofsher00doyl_0',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/1661/pg1661.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -458,12 +493,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '440 kb',
     sinopse:
       'Victor Frankenstein desafia os limites da ciência ao criar vida, desencadeando uma perseguição trágica pelo Ártico.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12752432-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg',
     totalPaginas: 280,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://frankensteinorm01shelgoog',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/84/pg84.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -487,12 +522,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '180 kb',
     sinopse:
       'Ao seguir um coelho branco apressado, Alice cai numa toca e descobre um mundo cheio de enigmas e personagens excêntricos.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12539702-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg',
     totalPaginas: 192,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://alicesadventures00carr',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/11/pg11.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -517,12 +552,12 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '860 kb',
     sinopse:
       'Jonathan Harker viaja até aos Cárpatos para tratar de negócios com o misterioso Conde Drácula, sem imaginar o terror que o espera.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12622719-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/345/pg345.cover.medium.jpg',
     totalPaginas: 418,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'For You',
-    textoUrl: 'ia://dracula00stok_0',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/345/pg345.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -545,12 +580,12 @@ const CATALOGO_INICIAL: Livro[] = [
     formato: 'TXT',
     tamanho: '1.2 mb',
     sinopse: 'Aventura épica de traição, fuga, mistério e justiça planeada ao milímetro.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/12699252-M.jpg',
+    capaUrl: 'https://www.gutenberg.org/cache/epub/1184/pg1184.cover.medium.jpg',
     totalPaginas: 410,
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'Este mês',
-    textoUrl: 'ia://countofmontecris00duma_0',
+    textoUrl: 'https://www.gutenberg.org/cache/epub/1184/pg1184.txt',
     livroCompleto: true,
     paraTi: true,
     capitulos: [
@@ -939,10 +974,6 @@ export class LivrosService {
                 doc.ia[0])
             : undefined;
         const iaPublico = doc.ebook_access === 'public' ? iaPreferido : undefined;
-        const linkEmprestimo =
-          !iaPublico && iaPreferido && doc.ebook_access === 'borrowable'
-            ? `https://archive.org/details/${iaPreferido}`
-            : undefined;
 
         return {
           chaveApi: doc.key ?? `ol-${indice}-${Date.now()}`,
@@ -956,7 +987,6 @@ export class LivrosService {
               : 'assets/shapes.svg',
           categoria: this.mapearCategoria(doc.subject, doc.first_publish_year),
           textoUrl: iaPublico ? `ia://${iaPublico}` : undefined,
-          linkLeituraExterna: linkEmprestimo,
           livroCompleto: Boolean(iaPublico),
           primeiraFrase: frase,
           totalPaginas: doc.number_of_pages_median,
@@ -1000,7 +1030,6 @@ export class LivrosService {
       descarregado: false,
       adicionadoEm: 'Hoje',
       textoUrl: item.textoUrl,
-      linkLeituraExterna: item.linkLeituraExterna,
       livroCompleto: item.livroCompleto,
       tags: [item.categoria, ...(Number.parseInt(item.anoPublicado, 10) >= 2000 ? ['Contemporâneo'] : [])],
       capitulos: [
@@ -1024,19 +1053,28 @@ export class LivrosService {
     }
 
     const porId = new Map(CATALOGO_INICIAL.map((c) => [c.id, c]));
-    const atualizados = guardados.map((livro) => {
-      const base = porId.get(livro.id);
-      if (!base) return livro;
-      return {
-        ...livro,
-        capaUrl: base.capaUrl,
-        textoUrl: base.textoUrl,
-        livroCompleto: base.livroCompleto,
-        paraTi: base.paraTi,
-        tags: livro.tags ?? base.tags,
-        serie: livro.serie ?? base.serie,
-      };
-    });
+    const atualizados = guardados
+      .filter((livro) => livro.id !== 'blindsight-2006')
+      .map((livro) => {
+        const base = porId.get(livro.id);
+        if (!base) {
+          return {
+            ...livro,
+            textoUrl: livro.textoUrl === 'ia://blindsight00watt' ? undefined : livro.textoUrl,
+          };
+        }
+        return {
+          ...livro,
+          titulo: base.titulo,
+          autor: base.autor,
+          capaUrl: base.capaUrl,
+          textoUrl: base.textoUrl,
+          livroCompleto: base.livroCompleto,
+          paraTi: base.paraTi,
+          tags: livro.tags ?? base.tags,
+          serie: livro.serie ?? base.serie,
+        };
+      });
 
     const idsExistentes = new Set(atualizados.map((l) => l.id));
     const novos = CATALOGO_INICIAL.filter((l) => !idsExistentes.has(l.id));
@@ -1062,7 +1100,9 @@ export class LivrosService {
         const meta = (
           typeof metaRes.data === 'string' ? JSON.parse(metaRes.data) : metaRes.data
         ) as ArchiveMetadata;
-        const ficheiros = (meta.files ?? []).filter((f) => f.name?.endsWith('.txt'));
+        const ficheiros = (meta.files ?? []).filter(
+          (f) => f.name?.endsWith('.txt') && !f.private && f.private !== 'true',
+        );
         const escolhido = ficheiros.find((f) => !f.name?.endsWith('_djvu.txt')) ?? ficheiros[0];
         if (escolhido?.name) {
           const dlRes = await CapacitorHttp.get({
@@ -1105,6 +1145,23 @@ export class LivrosService {
   }
 
   private async obterTextoUrlDireta(url: string): Promise<string> {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await CapacitorHttp.get({
+          url,
+          responseType: 'text',
+          headers: { 'User-Agent': 'Livrify/1.4 (Android; Ionic)', Accept: 'text/plain, */*' },
+          connectTimeout: 12000,
+          readTimeout: 20000,
+        });
+        if (res.status >= 200 && res.status < 300 && typeof res.data === 'string' && res.data.length > 300) {
+          return this.limparCabecalhoLivro(res.data);
+        }
+      } catch {
+        // Fallback abaixo via proxy Funnel
+      }
+    }
+
     const proxies = Capacitor.isNativePlatform()
       ? [`${PROXY_FUNNEL}/texto?url=${encodeURIComponent(url)}`]
       : [

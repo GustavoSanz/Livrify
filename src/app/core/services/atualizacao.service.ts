@@ -190,7 +190,8 @@ export class AtualizacaoService {
           header: 'Permissão necessária',
           message:
             'Ativa "Permitir desta fonte" nas definições do Android e volta a tocar em "Atualizar agora".',
-          buttons: ['OK'],
+          cssClass: 'livrify-alerta livrify-alerta-aviso',
+          buttons: [{ text: 'OK', cssClass: 'livrify-btn-primario' }],
         });
         await aviso.present();
       }
@@ -216,6 +217,7 @@ export class AtualizacaoService {
       ? [
           {
             text: 'Atualizar agora',
+            cssClass: 'livrify-btn-primario',
             handler: () => {
               void this.instalarAtualizacao(versao);
             },
@@ -225,6 +227,7 @@ export class AtualizacaoService {
           { text: 'Mais tarde', role: 'cancel' },
           {
             text: 'Atualizar agora',
+            cssClass: 'livrify-btn-primario',
             handler: () => {
               void this.instalarAtualizacao(versao);
             },
@@ -235,6 +238,7 @@ export class AtualizacaoService {
       header: `Nova versão v${versao.versionName}`,
       subHeader: versao.origem === 'stopp-store' ? 'Disponível na Stopp Store' : 'Atualização Livrify',
       message: novidades,
+      cssClass: 'livrify-alerta livrify-alerta-aviso',
       backdropDismiss: !versao.obrigatoria,
       buttons: botoes,
     });

@@ -3,13 +3,6 @@
   color: #242424;
 }
 
-@media (prefers-color-scheme: dark) {
-  .leitor-papel {
-    --background: #1b1510;
-    color: #efe7da;
-  }
-}
-
 .leitor-envoltorio {
   position: relative;
   max-inline-size: 30rem;
@@ -169,34 +162,6 @@
   justify-content: space-between;
   gap: 0.75rem;
   margin-block-start: 1.5rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  .titulo-capitulo-figma,
-  .titulo-livro-capitulo {
-    color: #f3e8d7;
-  }
-
-  .pilula-flutuante-topo,
-  .pilula-flutuante-dir {
-    background: rgb(35 28 20 / 0.72);
-  }
-
-  .btn-circulo-bege {
-    background: #524331;
-    color: #f5efe6;
-
-    &.ativo-escuro {
-      background: #a58a64;
-      color: #1b1510;
-    }
-  }
-
-  .paragrafo-figma.destacado,
-  .paragrafo-figma.em-leitura {
-    background: rgb(247 255 160 / 0.22);
-    color: #fff8ee;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

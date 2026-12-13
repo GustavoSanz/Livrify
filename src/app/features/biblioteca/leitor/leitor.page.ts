@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -13,6 +13,7 @@ import { addIcons } from 'ionicons';
 import {
   arrowForwardOutline,
   bookmarkOutline,
+  bookOutline,
   bulbOutline,
   chatbubbleEllipsesOutline,
   checkmarkOutline,
@@ -70,7 +71,11 @@ export class LeitorPage {
   private readonly feedback = inject(FeedbackService);
   private readonly iaService = inject(IaService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly audiolivro = inject(AudiolivroService);
+
+  private ultimoToqueParagrafoTs = 0;
+  private selecaoTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly id = input.required<string>();
   readonly livro = computed(() => this.livrosService.obterPorId(this.id()));
@@ -107,6 +112,11 @@ export class LeitorPage {
     return Math.min(1, (this.audiolivro.indiceSegmento() + 1) / total);
   });
 
+  readonly vozAtivaNome = computed(() => {
+    const id = this.audiolivro.config().vozNarrador;
+    return VOZES_LISTENING.find((v) => v.id === id)?.nome ?? 'Heart';
+  });
+
   readonly rotuloSleepTimer = computed(() => {
     const restante = this.audiolivro.sleepRestanteSegundos();
     if (restante !== null && restante > 0) {
@@ -122,6 +132,7 @@ export class LeitorPage {
     addIcons({
       closeOutline,
       bookmarkOutline,
+      bookOutline,
       listOutline,
       headsetOutline,
       playBackOutline,
@@ -156,6 +167,34 @@ export class LeitorPage {
         });
       });
     });
+
+    if (typeof document !== 'undefined') {
+      const aoAlterarSelecao = () => {
+        if (this.mostrarCapa()) return;
+        if (this.selecaoTimer) clearTimeout(this.selecaoTimer);
+        this.selecaoTimer = setTimeout(() => {
+          const sel = window.getSelection();
+          const trecho = sel?.toString().trim() ?? '';
+          if (trecho.length < 3) return;
+          const anchor = sel?.anchorNode;
+          const el = anchor instanceof Element ? anchor : anchor?.parentElement;
+          const pEl = el?.closest<HTMLElement>('[data-paragrafo-idx]');
+          if (!pEl) return;
+          const idx = Number.parseInt(pEl.dataset['paragrafoIdx'] ?? '', 10);
+          if (!Number.isFinite(idx)) return;
+          this.ultimoToqueParagrafoTs = Date.now();
+          this.paragrafoDestacado.set(idx);
+          this.textoSelecionado.set(trecho);
+          this.mostrarListening.set(false);
+          this.mostrarIndiceCapitulos.set(false);
+        }, 240);
+      };
+      document.addEventListener('selectionchange', aoAlterarSelecao);
+      this.destroyRef.onDestroy(() => {
+        document.removeEventListener('selectionchange', aoAlterarSelecao);
+        if (this.selecaoTimer) clearTimeout(this.selecaoTimer);
+      });
+    }
   }
 
   ionViewWillLeave(): void {
@@ -196,21 +235,29 @@ export class LeitorPage {
       typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
 
     const trecho =
-      selecaoNativa && selecaoNativa.length >= 4 && selecaoNativa.length <= textoParagrafo.length + 120
+      selecaoNativa && selecaoNativa.length >= 3 && selecaoNativa.length <= textoParagrafo.length + 140
         ? selecaoNativa
         : textoParagrafo;
 
-    if (this.paragrafoDestacado() === indice && this.textoSelecionado() === trecho && !selecaoNativa) {
+    const agora = Date.now();
+    if (
+      this.paragrafoDestacado() === indice &&
+      this.textoSelecionado() === trecho &&
+      !selecaoNativa &&
+      agora - this.ultimoToqueParagrafoTs > 450
+    ) {
       this.fecharPainelFrase();
       return;
     }
 
+    this.ultimoToqueParagrafoTs = agora;
     this.paragrafoDestacado.set(indice);
     this.textoSelecionado.set(trecho);
     this.respostaIa.set('');
     this.acaoIaAtual.set(null);
     this.mostrarPerguntaIa.set(false);
     this.mostrarListening.set(false);
+    this.mostrarIndiceCapitulos.set(false);
   }
 
   fecharPainelFrase(): void {
@@ -343,6 +390,15 @@ export class LeitorPage {
 
   async selecionarVozNarrador(vozId: string): Promise<void> {
     await this.audiolivro.atualizarConfig({ vozNarrador: vozId });
+    if (this.audiolivro.estado() === 'a_reproduzir') {
+      await this.audiolivro.saltarSegmento(0);
+    }
+  }
+
+  async comecarListeningDoInicio(): Promise<void> {
+    const inicio = this.paragrafoDestacado() ?? this.audiolivro.paragrafoAtivo() ?? 0;
+    this.mostrarListening.set(false);
+    await this.alternarAudio(inicio);
   }
 
   async alternarVozesNaturais(): Promise<void> {

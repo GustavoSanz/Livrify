@@ -24,7 +24,6 @@ export interface Livro {
   ultimaLeituraEm?: string;
   capitulos: CapituloLivro[];
   textoUrl?: string;
-  linkLeituraExterna?: string;
   livroCompleto?: boolean;
   paraTi?: boolean;
   tags?: string[];
@@ -45,7 +44,6 @@ export interface ResultadoApiLivro {
   capaUrl: string;
   categoria: Exclude<CategoriaLivro, 'All'>;
   textoUrl?: string;
-  linkLeituraExterna?: string;
   livroCompleto?: boolean;
   primeiraFrase?: string;
   totalPaginas?: number;

@@ -18,8 +18,14 @@
 @import "@ionic/angular/css/text-transformation.css";
 @import "@ionic/angular/css/flex-utils.css";
 
-/* Ionic Dark Mode */
-@import "@ionic/angular/css/palettes/dark.system.css";
+/* Tema Livrify sempre fiel ao modo claro do Figma (mesmo com Dark Mode do Android ativo) */
+html,
+body,
+ion-app {
+  color-scheme: light;
+  background: var(--livrify-gradiente-fundo);
+  color: var(--livrify-texto);
+}
 
 /* ============================================================================
  * Estilos partilhados da Livrify
@@ -116,8 +122,12 @@ ion-select[fill][label] {
 
 .barra-pesquisa {
   --background: var(--livrify-superficie);
+  --color: var(--livrify-texto);
+  --placeholder-color: var(--livrify-texto-suave);
+  --icon-color: #6b5840;
+  --clear-button-color: #6b5840;
   --border-radius: 999px;
-  --box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  --box-shadow: 0 2px 8px rgb(56 46 33 / 0.08);
   padding-inline: 0;
 }
 
@@ -195,4 +205,114 @@ ion-select[fill][label] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ============================================================================
+ * Modais, Alertas e Toasts Livrify (estilo quente do Figma)
+ * ========================================================================== */
+
+ion-alert.livrify-alerta {
+  --backdrop-opacity: 0.42;
+
+  .alert-wrapper {
+    background: linear-gradient(162deg, #fffdf8 0%, #f3e6d5 100%);
+    border: 1.5px solid #a38763;
+    border-radius: 26px;
+    box-shadow: 0 20px 48px rgb(56 46 33 / 0.28);
+    overflow: hidden;
+  }
+
+  .alert-head {
+    padding: 1.25rem 1.35rem 0.45rem;
+  }
+
+  .alert-title {
+    font-family: 'Galada', cursive;
+    font-size: 1.42rem;
+    font-weight: 400;
+    color: #382e21;
+    line-height: 1.25;
+  }
+
+  .alert-sub-title {
+    margin-top: 0.2rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #8b7353;
+  }
+
+  .alert-message {
+    padding: 0.35rem 1.35rem 1rem;
+    color: #2f2519;
+    font-size: 0.94rem;
+    line-height: 1.52;
+  }
+
+  .alert-button-group {
+    padding: 0.35rem 1.05rem 1.05rem;
+    gap: 0.5rem;
+    border-top: 1px solid rgb(163 135 99 / 0.22);
+  }
+
+  button.alert-button {
+    border-radius: 999px;
+    min-height: 40px;
+    padding-inline: 1.15rem;
+    background: #e5d8c5;
+    color: #382e21;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0.01em;
+
+    &.livrify-btn-primario {
+      background: #382e21;
+      color: #fff8ee;
+    }
+
+    &.livrify-btn-perigo {
+      background: #b93829;
+      color: #fff8ee;
+    }
+  }
+}
+
+ion-alert.livrify-alerta-sucesso .alert-wrapper {
+  border-color: #3a8d57;
+  background: linear-gradient(162deg, #f9fffb 0%, #e7f6ec 100%);
+}
+
+ion-alert.livrify-alerta-sucesso .alert-title {
+  color: #1f6b3d;
+}
+
+ion-alert.livrify-alerta-erro .alert-wrapper {
+  border-color: #c24136;
+  background: linear-gradient(162deg, #fff9f8 0%, #fce8e6 100%);
+}
+
+ion-alert.livrify-alerta-erro .alert-title {
+  color: #9f2b22;
+}
+
+ion-alert.livrify-alerta-aviso .alert-wrapper {
+  border-color: #b77022;
+  background: linear-gradient(162deg, #fffdf7 0%, #faecd6 100%);
+}
+
+ion-toast.livrify-toast {
+  --background: #fffdf8;
+  --color: #231d15;
+  --border-radius: 20px;
+  --border-color: #a38763;
+  --border-style: solid;
+  --border-width: 1.5px;
+  --box-shadow: 0 12px 28px rgb(56 46 33 / 0.22);
+  --button-color: #382e21;
+  font-weight: 500;
+}
+
+ion-toast.livrify-toast-sucesso {
+  --background: #f5fcf7;
+  --color: #194d2c;
+  --border-color: #3a8d57;
 }
