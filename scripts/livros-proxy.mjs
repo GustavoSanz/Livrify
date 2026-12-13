@@ -369,13 +369,90 @@ function linhaParaNota(row) {
 function montarPromptRecomendacoes(livrosBase) {
   const lista = Array.isArray(livrosBase) && livrosBase.length > 0
     ? livrosBase.map((t) => String(t)).join(', ')
-    : 'A Tale of Two Cities, Dom Casmurro';
+    : 'Let\'s Do Everything and Nothing, Home Home';
 
   return (
     `O leitor gosta destes livros: ${lista}. ` +
-    'Recomenda exatamente 3 livros FAMOSOS E REAIS diferentes destes (de preferência clássicos conhecidos da literatura mundial ou lusófona, nunca inventes títulos nem troques autores). ' +
+    'Recomenda exatamente 3 livros REAIS E CONHECIDOS diferentes destes (prioriza livros contemporâneos, young adult, romance, fantasia ou ficção moderna cativante; nunca inventes títulos nem troques autores). ' +
     'Escreve o motivo em português curto e cativante. Responde apenas em JSON na propriedade "recomendacoes".'
   );
+}
+
+function montarPromptAssistenteFrase({ frase, acao, pergunta, tituloLivro }) {
+  const contexto = tituloLivro ? ` do livro "${tituloLivro}"` : '';
+  const trecho = String(frase || '').trim().slice(0, 1800);
+
+  if (acao === 'traduzir') {
+    return (
+      `Traduz para português natural e fluido (PT-PT) o seguinte excerto${contexto}, mantendo o tom literário:\n\n"${trecho}"`
+    );
+  }
+  if (acao === 'resumir') {
+    return (
+      `Resume em português (PT-PT), em 2 ou 3 frases claras e diretas, a ideia principal deste excerto${contexto}:\n\n"${trecho}"`
+    );
+  }
+  if (acao === 'perguntar' && pergunta) {
+    return (
+      `Com base neste excerto${contexto}:\n"${trecho}"\n\nResponde em português (PT-PT), de forma clara e útil, à pergunta do leitor: ${String(pergunta).trim()}`
+    );
+  }
+  return (
+    `Explica em português (PT-PT), de forma simples, clara e envolvente (como para um leitor jovem), o significado e o contexto desta frase/passagem${contexto}. Se houver palavras difíceis ou metáforas, explica-as brevemente:\n\n"${trecho}"`
+  );
+}
+
+async function assistirFraseComOllama(params) {
+  const resposta = await fetch(OLLAMA_CHAT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      model: 'llama3.2:3b',
+      stream: false,
+      messages: [{ role: 'user', content: montarPromptAssistenteFrase(params) }],
+    }),
+  });
+  if (!resposta.ok) {
+    throw new Error(`Ollama devolveu ${resposta.status}`);
+  }
+  const dados = await resposta.json();
+  const texto = String(dados?.message?.content || '').trim();
+  if (!texto) {
+    throw new Error('Ollama devolveu resposta vazia.');
+  }
+  return texto;
+}
+
+async function assistirFraseComGemini(params, apiKey) {
+  const resposta = await fetch(GEMINI_INTERACTIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({
+      model: 'gemini-4-hydrogen',
+      input: montarPromptAssistenteFrase(params),
+    }),
+  });
+  if (!resposta.ok) {
+    throw new Error(`Gemini devolveu ${resposta.status}`);
+  }
+  const dados = await resposta.json();
+  const blocos = [];
+  if (Array.isArray(dados?.steps)) {
+    for (const passo of dados.steps) {
+      if (Array.isArray(passo?.content)) blocos.push(...passo.content);
+    }
+  }
+  if (Array.isArray(dados?.outputs)) blocos.push(...dados.outputs);
+  const texto = String(blocos.filter((b) => b?.type === 'text' && b?.text).at(-1)?.text || '').trim();
+  if (!texto) {
+    throw new Error('Gemini devolveu resposta vazia.');
+  }
+  return texto;
 }
 
 async function recomendarComOllama(livrosBase) {
@@ -1277,7 +1354,9 @@ const servidor = http.createServer(async (req, res) => {
         return;
       }
 
-      const resposta = await fetch(`https://gutendex.com/books?search=${encodeURIComponent(q)}`);
+      const resposta = await fetch(`https://gutendex.com/books?search=${encodeURIComponent(q)}`, {
+        signal: AbortSignal.timeout(12000),
+      });
       if (!resposta.ok) {
         throw new Error(`Gutendex devolveu ${resposta.status}`);
       }
@@ -1303,13 +1382,13 @@ const servidor = http.createServer(async (req, res) => {
 
     if (rota === '/texto') {
       const destino = urlPedido.searchParams.get('url') || '';
-      const permitido = /^https?:\/\/((www\.)?gutenberg\.org|archive\.org)\//i.test(destino);
+      const permitido = /^https?:\/\/((www\.)?gutenberg\.org|archive\.org|standardebooks\.org)\//i.test(destino);
       if (!permitido) {
         responderJson(res, 400, { erro: 'URL não permitido.' });
         return;
       }
 
-      const resposta = await fetch(destino, { redirect: 'follow' });
+      const resposta = await fetch(destino, { redirect: 'follow', signal: AbortSignal.timeout(20000) });
       if (!resposta.ok) {
         throw new Error(`Origem devolveu ${resposta.status}`);
       }
@@ -1318,6 +1397,45 @@ const servidor = http.createServer(async (req, res) => {
       res.writeHead(200);
       res.end(limpo);
       return;
+    }
+
+    if (rota === '/ia-frase' && req.method === 'POST') {
+      const corpo = await lerCorpoJson(req);
+      const frase = String(corpo?.frase || '').trim();
+      if (!frase) {
+        responderJson(res, 400, { erro: 'Seleciona uma frase primeiro.' });
+        return;
+      }
+
+      const params = {
+        frase,
+        acao: String(corpo?.acao || 'explicar'),
+        pergunta: String(corpo?.pergunta || ''),
+        tituloLivro: String(corpo?.tituloLivro || ''),
+      };
+      const apiKey =
+        (typeof req.headers['x-goog-api-key'] === 'string' ? req.headers['x-goog-api-key'].trim() : '') ||
+        (process.env.GEMINI_API_KEY || '').trim();
+
+      try {
+        const respostaTexto = await assistirFraseComOllama(params);
+        responderJson(res, 200, { resposta: respostaTexto, motor: 'ollama' });
+        return;
+      } catch (erroOllama) {
+        if (apiKey) {
+          try {
+            const respostaTexto = await assistirFraseComGemini(params, apiKey);
+            responderJson(res, 200, { resposta: respostaTexto, motor: 'gemini' });
+            return;
+          } catch {
+            // Devolve erro abaixo
+          }
+        }
+        responderJson(res, 502, {
+          erro: erroOllama instanceof Error ? erroOllama.message : 'IA indisponível no momento.',
+        });
+        return;
+      }
     }
 
     if (rota === '/ia-recomendar' && req.method === 'POST') {

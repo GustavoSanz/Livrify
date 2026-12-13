@@ -1,329 +1,83 @@
-<ion-content class="livrify-fundo ion-padding">
-  <div class="conteudo-estreito">
+<ion-content class="leitor-papel" [fullscreen]="true">
+  <div class="leitor-envoltorio">
     @if (livro(); as item) {
-      <header class="leitor-topo">
-        <span class="subtitulo">{{ capituloAtual()?.subtitulo || item.autor }}</span>
+      <header class="leitor-cabecalho-figma">
+        <span class="subtitulo-livro-topo">{{ capituloAtual()?.subtitulo || item.autor }}</span>
 
-        <div class="topo-botoes">
-          <ion-button
-            fill="clear"
-            shape="round"
-            class="botao-circular"
-            (click)="mostrarEstudio.set(!mostrarEstudio())"
-            aria-label="Abrir Estúdio de Voz"
-          >
-            <ion-icon slot="icon-only" name="sparkles-outline"></ion-icon>
-          </ion-button>
-
-          <ion-button
-            fill="clear"
-            shape="round"
-            class="botao-circular"
-            (click)="criarNotaManual()"
-            aria-label="Adicionar marcador no TextBook"
-          >
-            <ion-icon slot="icon-only" name="bookmark-outline"></ion-icon>
-          </ion-button>
-
-          <ion-button
-            fill="clear"
-            shape="round"
-            class="botao-circular"
+        <div class="pilula-flutuante-topo">
+          <button
+            type="button"
+            class="btn-circulo-bege"
             [routerLink]="['/livro', item.id]"
             aria-label="Fechar leitor"
           >
-            <ion-icon slot="icon-only" name="close-outline"></ion-icon>
-          </ion-button>
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+          </button>
+
+          <button
+            type="button"
+            class="btn-circulo-bege"
+            (click)="textoSelecionado() ? guardarFraseNoTextBook() : criarNotaManual()"
+            aria-label="Guardar no TextBook"
+          >
+            <ion-icon name="bookmark-outline" aria-hidden="true"></ion-icon>
+          </button>
         </div>
       </header>
 
-      @if (audiolivro.ativo()) {
-        <section class="mini-player-audio" aria-live="polite">
-          <div class="mini-player-topo">
-            <div class="mini-player-estado">
-              @if (audiolivro.estado() === 'a_gerar') {
-                <ion-spinner name="crescent" color="light"></ion-spinner>
-              } @else {
-                <span class="ondas-voz" [class.pausada]="audiolivro.estado() === 'pausado'" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i>
-                </span>
-              }
-              <div class="mini-player-texto">
-                <strong>{{ rotuloEstadoAudio() }}</strong>
-                <span>
-                  Trecho {{ audiolivro.indiceSegmento() + 1 }} de {{ audiolivro.totalSegmentos() }}
-                  @if (audiolivro.dialogoAtivo()) {
-                    · Modo Teatro
-                  }
-                </span>
-              </div>
-            </div>
-
-            <button type="button" class="velocidade-pill" (click)="alternarVelocidade()">
-              {{ audiolivro.config().velocidade }}x
-            </button>
-          </div>
-
-          <div class="mini-player-controlos">
-            <ion-button
-              fill="clear"
-              size="small"
-              type="button"
-              (click)="audiolivro.saltarSegmento(-1)"
-              [disabled]="audiolivro.indiceSegmento() === 0"
-              aria-label="Parágrafo anterior"
-            >
-              <ion-icon slot="icon-only" name="play-skip-back-outline"></ion-icon>
-            </ion-button>
-
-            <ion-button
-              fill="clear"
-              type="button"
-              (click)="alternarAudio()"
-              [attr.aria-label]="audiolivro.estado() === 'pausado' ? 'Retomar leitura' : 'Pausar leitura'"
-            >
-              <ion-icon
-                slot="icon-only"
-                [name]="audiolivro.estado() === 'pausado' ? 'play-outline' : 'pause-outline'"
-              ></ion-icon>
-            </ion-button>
-
-            <ion-button fill="clear" size="small" type="button" (click)="pararAudio()" aria-label="Parar leitura">
-              <ion-icon slot="icon-only" name="stop-outline"></ion-icon>
-            </ion-button>
-
-            <ion-button
-              fill="clear"
-              size="small"
-              type="button"
-              (click)="audiolivro.saltarSegmento(1)"
-              [disabled]="audiolivro.indiceSegmento() >= audiolivro.totalSegmentos() - 1"
-              aria-label="Próximo parágrafo"
-            >
-              <ion-icon slot="icon-only" name="play-skip-forward-outline"></ion-icon>
-            </ion-button>
-
-            <ion-button
-              fill="clear"
-              size="small"
-              type="button"
-              (click)="mostrarEstudio.set(!mostrarEstudio())"
-              aria-label="Configurar voz e estilo"
-            >
-              <ion-icon slot="icon-only" name="options-outline"></ion-icon>
-            </ion-button>
-          </div>
-
-          @if (audiolivro.avisoMotor(); as aviso) {
-            <p class="aviso-motor-tts">{{ aviso }}</p>
-          }
-        </section>
-      }
-
-      @if (mostrarEstudio()) {
-        <section class="livrify-cartao leitor-estudio-card">
-          <div class="estudio-cabecalho">
-            <h2 class="livrify-titulo">
-              <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
-              Estúdio de Voz
-            </h2>
-            <span class="estudio-badge" [class.ativo]="audiolivro.geminiConfigurado()">
-              {{ audiolivro.geminiConfigurado() ? 'Gemini 3.8 TTS' : 'Modo Dispositivo' }}
-            </span>
-          </div>
-
-          <div class="estudio-bloco">
-            <span class="estudio-rotulo">Voz do Narrador</span>
-            <div class="estudio-chips">
-              @for (voz of vozesGemini; track voz.id) {
-                <button
-                  type="button"
-                  class="chip-voz"
-                  [class.ativo]="audiolivro.config().vozNarrador === voz.id"
-                  (click)="selecionarVozNarrador(voz.id)"
-                >
-                  <strong>{{ voz.nome }}</strong>
-                  <span>{{ voz.timbre }}</span>
-                </button>
-              }
-            </div>
-          </div>
-
-          <div class="estudio-bloco">
-            <span class="estudio-rotulo">Expressividade & Tom</span>
-            <div class="estudio-chips">
-              @for (est of estilosNarracao; track est.id) {
-                <button
-                  type="button"
-                  class="chip-estilo"
-                  [class.ativo]="audiolivro.config().estiloId === est.id"
-                  (click)="selecionarEstilo(est.id)"
-                >
-                  {{ est.rotulo }}
-                </button>
-              }
-            </div>
-
-            @if (audiolivro.config().estiloId === 'personalizado') {
-              <div class="chave-input-linha estudio-bloco">
-                <ion-input
-                  placeholder="Ex: whispering, suspenseful, slow pauses"
-                  [ngModel]="audiolivro.config().estiloPersonalizado"
-                  (ngModelChange)="atualizarEstiloPersonalizado($event)"
-                ></ion-input>
-              </div>
-            }
-          </div>
-
-          <div class="estudio-teatro-linha">
-            <div>
-              <strong>Modo Teatro (2 Vozes)</strong>
-              <span>Dá uma voz diferente às falas das personagens nos diálogos</span>
-            </div>
-            <ion-toggle
-              [checked]="audiolivro.config().modoTeatro"
-              (ionChange)="alternarModoTeatro($event.detail.checked)"
-            ></ion-toggle>
-          </div>
-
-          @if (audiolivro.config().modoTeatro) {
-            <div class="estudio-bloco">
-              <span class="estudio-rotulo">Voz das Personagens</span>
-              <div class="estudio-chips">
-                @for (voz of vozesGemini; track voz.id) {
-                  <button
-                    type="button"
-                    class="chip-voz"
-                    [class.ativo]="audiolivro.config().vozPersonagem === voz.id"
-                    (click)="selecionarVozPersonagem(voz.id)"
-                  >
-                    <strong>{{ voz.nome }}</strong>
-                    <span>{{ voz.timbre }}</span>
-                  </button>
-                }
-              </div>
-            </div>
-          }
-
-          <div class="estudio-acoes">
-            <ion-button size="small" shape="round" color="secondary" type="button" (click)="ouvirAmostra()">
-              <ion-icon slot="start" name="volume-high-outline"></ion-icon>
-              Testar voz
-            </ion-button>
-
-            <ion-button
-              size="small"
-              shape="round"
-              fill="outline"
-              type="button"
-              (click)="selecionarModeloGemini(audiolivro.config().modelo === 'gemini-3.8-flash-tts' ? 'gemini-3.8-flash-lite-tts' : 'gemini-3.8-flash-tts')"
-            >
-              {{ audiolivro.config().modelo === 'gemini-3.8-flash-tts' ? 'Modelo: Flash (Expressivo)' : 'Modelo: Flash-Lite (Rápido)' }}
-            </ion-button>
-          </div>
-
-          <div class="estudio-chave-box">
-            <p>
-              Para vozes expressivas estilo Google AI Studio, cola a tua chave da
-              <strong>Gemini API</strong> (ou define <code>GEMINI_API_KEY</code> no proxy do PC).
-            </p>
-            <div class="chave-input-linha">
-              <ion-input
-                type="password"
-                placeholder="AIza..."
-                [ngModel]="chaveApiRascunho()"
-                (ngModelChange)="chaveApiRascunho.set($event)"
-              ></ion-input>
-              <ion-button size="small" shape="round" type="button" (click)="guardarChaveGemini()">
-                <ion-icon slot="icon-only" name="checkmark-outline"></ion-icon>
-              </ion-button>
-            </div>
-          </div>
-        </section>
-      }
-
       @if (mostrarCapa()) {
-        <section class="vista-capa">
+        <section class="vista-capa animar-entrada">
           <img
             [src]="item.capaUrl"
             [alt]="'Capa de ' + item.titulo"
             class="livrify-capa capa-leitor"
             (click)="alternarVista()"
           />
-
-          <div class="barra-lateral">
-            <ion-button
-              fill="clear"
-              shape="round"
-              class="botao-circular"
-              (click)="alternarVista()"
-              aria-label="Ler capítulo"
-            >
-              <ion-icon slot="icon-only" name="list-outline"></ion-icon>
-            </ion-button>
-
-            <ion-button
-              fill="clear"
-              shape="round"
-              class="botao-circular"
-              (click)="alternarAudio()"
-              aria-label="Ouvir audiolivro"
-            >
-              <ion-icon slot="icon-only" name="headset-outline"></ion-icon>
-            </ion-button>
-          </div>
-
           <p class="paginacao">{{ item.paginaAtual }} of {{ item.totalPaginas }}</p>
-
-          <ion-button shape="round" (click)="alternarVista()">Abrir Capítulo {{ indiceCapitulo() + 1 }}</ion-button>
+          <ion-button shape="round" (click)="alternarVista()">
+            Ler Chapter {{ indiceCapitulo() + 1 }}
+          </ion-button>
         </section>
       } @else if (capituloAtual(); as cap) {
-        <article class="livrify-cartao folha-leitura">
+        <article class="folha-leitura-figma animar-entrada">
           <div class="folha-cabecalho">
             <div>
-              <h1 class="livrify-titulo">Chapter {{ cap.numero }}</h1>
-              <p class="capitulo-nome">{{ cap.titulo }} ({{ indiceCapitulo() + 1 }} / {{ item.capitulos.length }})</p>
+              <h1 class="titulo-capitulo-figma">Chapter {{ cap.numero }}</h1>
+              <p class="titulo-livro-capitulo">{{ item.titulo }}</p>
+              <p class="capitulo-sub-meta">
+                {{ cap.titulo }} · {{ indiceCapitulo() + 1 }} / {{ item.capitulos.length }}
+              </p>
             </div>
-            <ion-button fill="clear" size="small" type="button" (click)="alternarVista()">
-              Capa
-            </ion-button>
           </div>
 
-          <p class="dica-destaque">Toca num parágrafo para destacar no TextBook ou usa o ícone ✨ para personalizar a voz:</p>
-
-          @if (paragrafoDestacado() !== null) {
-            <div class="barra-acoes-paragrafo">
-              <span>Parágrafo {{ paragrafoDestacado()! + 1 }} selecionado</span>
-              <ion-button size="small" fill="clear" type="button" (click)="ouvirDoParagrafoSelecionado()">
-                <ion-icon slot="start" name="volume-high-outline"></ion-icon>
-                Ouvir daqui
-              </ion-button>
-            </div>
-          }
+          <p class="dica-destaque">
+            Toca ou seleciona qualquer frase para explicar com IA, traduzir, ouvir ou destacar no TextBook.
+          </p>
 
           @for (paragrafo of cap.paragrafos; track $index) {
             <p
               [id]="'paragrafo-' + $index"
-              class="paragrafo"
+              class="paragrafo-figma"
               [class.destacado]="paragrafoDestacado() === $index"
               [class.em-leitura]="audiolivro.paragrafoAtivo() === $index"
-              (click)="destacarParagrafo($index, paragrafo)"
+              (click)="selecionarParagrafo($index, paragrafo)"
+              (mouseup)="selecionarParagrafo($index, paragrafo)"
             >
               {{ paragrafo }}
             </p>
           }
 
-          <div class="controlos-leitor">
-            <ion-button fill="outline" size="small" shape="round" type="button" (click)="mudarCapitulo(-1)" [disabled]="indiceCapitulo() === 0">
+          <div class="controlos-capitulo">
+            <ion-button
+              fill="outline"
+              size="small"
+              shape="round"
+              type="button"
+              (click)="mudarCapitulo(-1)"
+              [disabled]="indiceCapitulo() === 0"
+            >
               <ion-icon slot="start" name="play-back-outline"></ion-icon>
               Anterior
-            </ion-button>
-
-            <ion-button shape="round" color="secondary" type="button" (click)="alternarAudio()">
-              <ion-icon
-                slot="icon-only"
-                [name]="audiolivro.estado() === 'a_reproduzir' || audiolivro.estado() === 'a_gerar' ? 'pause-outline' : 'play-outline'"
-              ></ion-icon>
             </ion-button>
 
             <ion-button
@@ -339,6 +93,351 @@
             </ion-button>
           </div>
         </article>
+      }
+
+      <!-- Barra lateral direita flutuante (Figma 32:617) -->
+      <aside class="pilula-flutuante-dir" aria-label="Controlos rápidos do leitor">
+        <button
+          type="button"
+          class="btn-circulo-bege"
+          [class.ativo-escuro]="mostrarIndiceCapitulos()"
+          (click)="mostrarIndiceCapitulos.set(!mostrarIndiceCapitulos()); mostrarListening.set(false)"
+          aria-label="Índice de capítulos"
+        >
+          <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
+        </button>
+
+        <button
+          type="button"
+          class="btn-circulo-bege"
+          [class.ativo-escuro]="mostrarListening() || audiolivro.ativo()"
+          (click)="mostrarListening.set(!mostrarListening()); mostrarIndiceCapitulos.set(false)"
+          aria-label="Abrir Listening e Vozes"
+        >
+          <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
+        </button>
+
+        <button
+          type="button"
+          class="btn-circulo-bege"
+          [class.ativo-escuro]="paragrafoDestacado() !== null"
+          (click)="paragrafoDestacado() !== null ? consultarIaFrase('explicar') : criarNotaManual()"
+          aria-label="Assistente IA / TextBook"
+        >
+          <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+        </button>
+      </aside>
+
+      <!-- Barra inferior compacta do leitor de áudio (Figma 32:617 / 62:298) -->
+      @if (audiolivro.ativo() || mostrarListening()) {
+        <div class="player-capsula-figma" aria-live="polite">
+          <button
+            type="button"
+            class="btn-icone-player"
+            (click)="audiolivro.saltarSegmento(-1)"
+            [disabled]="!audiolivro.ativo() || audiolivro.indiceSegmento() === 0"
+            aria-label="Trecho anterior"
+          >
+            <ion-icon name="play-back-outline" aria-hidden="true"></ion-icon>
+          </button>
+
+          <button
+            type="button"
+            class="btn-play-escuro"
+            (click)="alternarAudio(paragrafoDestacado() ?? 0)"
+            [attr.aria-label]="audiolivro.estado() === 'a_reproduzir' ? 'Pausar' : 'Reproduzir'"
+          >
+            @if (audiolivro.estado() === 'a_gerar') {
+              <ion-spinner name="crescent" color="light"></ion-spinner>
+            } @else {
+              <ion-icon
+                [name]="audiolivro.estado() === 'a_reproduzir' ? 'pause-outline' : 'play-outline'"
+                aria-hidden="true"
+              ></ion-icon>
+            }
+          </button>
+
+          <button
+            type="button"
+            class="btn-icone-player"
+            (click)="audiolivro.saltarSegmento(1)"
+            [disabled]="!audiolivro.ativo() || audiolivro.indiceSegmento() >= audiolivro.totalSegmentos() - 1"
+            aria-label="Trecho seguinte"
+          >
+            <ion-icon name="play-forward-outline" aria-hidden="true"></ion-icon>
+          </button>
+
+          <button type="button" class="pill-velocidade-mini" (click)="alternarVelocidade()">
+            {{ audiolivro.config().velocidade }}x
+          </button>
+
+          <button
+            type="button"
+            class="btn-icone-player"
+            (click)="alternarSleepTimer()"
+            [attr.aria-label]="'Sleep Timer: ' + rotuloSleepTimer()"
+          >
+            <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
+          </button>
+
+          <div class="progresso-linha-player" aria-hidden="true">
+            <span [style.transform]="'scaleX(' + progressoAudio() + ')'"></span>
+          </div>
+        </div>
+      }
+
+      @if (audiolivro.avisoMotor(); as aviso) {
+        <div class="toast-aviso-tts">{{ aviso }}</div>
+      }
+
+      <!-- Painel flutuante de Opções da Frase & Assistente IA -->
+      @if (paragrafoDestacado() !== null && !mostrarListening() && !mostrarIndiceCapitulos()) {
+        <section class="painel-frase-ia" aria-live="polite">
+          <div class="painel-frase-topo">
+            <span class="frase-etiqueta">Frase selecionada</span>
+            <button type="button" class="btn-fechar-mini" (click)="fecharPainelFrase()" aria-label="Fechar seleção">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+
+          <p class="frase-preview">“{{ textoSelecionado() }}”</p>
+
+          <div class="acoes-frase-ia">
+            <button
+              type="button"
+              class="chip-acao-ia destaque"
+              [class.ativa]="acaoIaAtual() === 'explicar'"
+              (click)="consultarIaFrase('explicar')"
+            >
+              <ion-icon name="bulb-outline" aria-hidden="true"></ion-icon>
+              Explicar IA
+            </button>
+
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="acaoIaAtual() === 'resumir'"
+              (click)="consultarIaFrase('resumir')"
+            >
+              <ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>
+              Resumir
+            </button>
+
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="acaoIaAtual() === 'traduzir'"
+              (click)="consultarIaFrase('traduzir')"
+            >
+              <ion-icon name="language-outline" aria-hidden="true"></ion-icon>
+              Traduzir PT
+            </button>
+
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="mostrarPerguntaIa()"
+              (click)="mostrarPerguntaIa.set(!mostrarPerguntaIa())"
+            >
+              <ion-icon name="chatbubble-ellipses-outline" aria-hidden="true"></ion-icon>
+              Perguntar
+            </button>
+
+            <button type="button" class="chip-acao-ia" (click)="guardarFraseNoTextBook()">
+              <ion-icon name="bookmark-outline" aria-hidden="true"></ion-icon>
+              TextBook
+            </button>
+
+            <button type="button" class="chip-acao-ia" (click)="ouvirDoParagrafoSelecionado()">
+              <ion-icon name="volume-high-outline" aria-hidden="true"></ion-icon>
+              Ouvir
+            </button>
+          </div>
+
+          @if (mostrarPerguntaIa()) {
+            <div class="linha-pergunta-ia">
+              <ion-input
+                placeholder="Ex.: Que metáfora é usada aqui?"
+                [ngModel]="perguntaIaTexto()"
+                (ngModelChange)="perguntaIaTexto.set($event)"
+                (keyup.enter)="consultarIaFrase('perguntar')"
+              ></ion-input>
+              <button
+                type="button"
+                class="btn-enviar-ia"
+                [disabled]="!perguntaIaTexto().trim() || aConsultarIa()"
+                (click)="consultarIaFrase('perguntar')"
+                aria-label="Enviar pergunta à IA"
+              >
+                <ion-icon name="send-outline" aria-hidden="true"></ion-icon>
+              </button>
+            </div>
+          }
+
+          @if (aConsultarIa()) {
+            <div class="resposta-ia-caixa carregando">
+              <ion-spinner name="crescent" color="primary"></ion-spinner>
+              <span>A pensar sobre esta passagem...</span>
+            </div>
+          } @else if (respostaIa(); as textoIa) {
+            <div class="resposta-ia-caixa">
+              <div class="resposta-ia-cabecalho">
+                <strong>
+                  <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                  Assistente IA ({{ motorIaResposta() === 'ollama' ? 'Ollama' : motorIaResposta() === 'gemini' ? 'Gemini' : 'Offline' }})
+                </strong>
+                <button type="button" class="btn-guardar-ia" (click)="guardarExplicacaoIaNoTextBook()">
+                  Guardar no TextBook
+                </button>
+              </div>
+              <p>{{ textoIa }}</p>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Bottom Sheet: Listening (Figma 60:91) -->
+      @if (mostrarListening()) {
+        <div class="sheet-backdrop" (click)="mostrarListening.set(false)"></div>
+        <section class="listening-sheet" role="dialog" aria-label="Listening">
+          <div class="sheet-pegador" aria-hidden="true"></div>
+
+          <header class="listening-topo">
+            <h2>Listening</h2>
+            <button type="button" class="btn-fechar-mini" (click)="mostrarListening.set(false)" aria-label="Fechar Listening">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </header>
+
+          <span class="listening-secao-rotulo">voice</span>
+
+          <div class="listening-card-vozes">
+            @for (voz of vozesListening; track voz.id) {
+              <div
+                class="listening-voz-linha"
+                [class.ativa]="audiolivro.config().vozNarrador === voz.id"
+                (click)="selecionarVozNarrador(voz.id)"
+              >
+                <div class="listening-voz-nome">
+                  <strong>{{ voz.nome }}</strong>
+                  <span>{{ voz.regiao }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="listening-btn-preview"
+                  (click)="ouvirAmostra(voz.id, $event)"
+                  [attr.aria-label]="'Ouvir amostra de ' + voz.nome"
+                >
+                  <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+                </button>
+              </div>
+            }
+          </div>
+
+          <div class="listening-velocidades">
+            @for (v of velocidadesListening; track v) {
+              <button
+                type="button"
+                class="listening-vel-pill"
+                [class.ativa]="audiolivro.config().velocidade === v"
+                (click)="definirVelocidade(v)"
+              >
+                {{ v === 2 ? '2x' : v }}
+              </button>
+            }
+          </div>
+
+          <button type="button" class="listening-sleep-row" (click)="alternarSleepTimer()">
+            <span class="sleep-esq">
+              <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
+              <strong>Sleep Timer</strong>
+            </span>
+            <span class="sleep-dir">
+              <span>{{ rotuloSleepTimer() }}</span>
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="listening-toggle-avancado"
+            (click)="mostrarAvancadoTts.set(!mostrarAvancadoTts())"
+          >
+            {{ mostrarAvancadoTts() ? 'Ocultar Gemini AI Studio & Modo Teatro' : 'Personalizar Gemini 3.8 TTS & Modo Teatro' }}
+          </button>
+
+          @if (mostrarAvancadoTts()) {
+            <div class="listening-avancado">
+              <div class="estudio-chips">
+                @for (est of estilosNarracao; track est.id) {
+                  <button
+                    type="button"
+                    class="chip-estilo"
+                    [class.ativo]="audiolivro.config().estiloId === est.id"
+                    (click)="selecionarEstilo(est.id)"
+                  >
+                    {{ est.rotulo }}
+                  </button>
+                }
+              </div>
+
+              <div class="estudio-teatro-linha">
+                <div>
+                  <strong>Modo Teatro (2 Vozes)</strong>
+                  <span>Voz diferente para diálogos</span>
+                </div>
+                <ion-toggle
+                  [checked]="audiolivro.config().modoTeatro"
+                  (ionChange)="alternarModoTeatro($event.detail.checked)"
+                ></ion-toggle>
+              </div>
+
+              <div class="chave-input-linha">
+                <ion-input
+                  type="password"
+                  placeholder="Gemini API Key (AIza...)"
+                  [ngModel]="chaveApiRascunho()"
+                  (ngModelChange)="chaveApiRascunho.set($event)"
+                ></ion-input>
+                <ion-button size="small" shape="round" type="button" (click)="guardarChaveGemini()">
+                  <ion-icon slot="icon-only" name="checkmark-outline"></ion-icon>
+                </ion-button>
+              </div>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Bottom Sheet: Índice de Capítulos -->
+      @if (mostrarIndiceCapitulos()) {
+        <div class="sheet-backdrop" (click)="mostrarIndiceCapitulos.set(false)"></div>
+        <section class="listening-sheet" role="dialog" aria-label="Capítulos do livro">
+          <div class="sheet-pegador" aria-hidden="true"></div>
+          <header class="listening-topo">
+            <h2>Capítulos ({{ item.capitulos.length }})</h2>
+            <button type="button" class="btn-fechar-mini" (click)="mostrarIndiceCapitulos.set(false)" aria-label="Fechar índice">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </header>
+
+          <div class="lista-capitulos-sheet">
+            @for (c of item.capitulos; track $index) {
+              <button
+                type="button"
+                class="item-capitulo-sheet"
+                [class.ativo]="indiceCapitulo() === $index"
+                (click)="irParaCapitulo($index)"
+              >
+                <strong>Chapter {{ c.numero }}</strong>
+                <span>{{ c.titulo }}</span>
+              </button>
+            }
+          </div>
+
+          <button type="button" class="listening-toggle-avancado" (click)="alternarVista(); mostrarIndiceCapitulos.set(false)">
+            Ver capa do livro
+          </button>
+        </section>
       }
     } @else {
       <div class="livrify-cartao estado-vazio">

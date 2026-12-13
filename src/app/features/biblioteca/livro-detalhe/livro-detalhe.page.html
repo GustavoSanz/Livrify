@@ -20,7 +20,25 @@
         <p class="autor-livro">{{ item.autor }}</p>
 
         <div class="acao-principal">
-          @if (!item.descarregado) {
+          @if (!item.descarregado && item.textoUrl) {
+            <ion-button shape="round" class="botao-primario" [disabled]="aDescarregar()" (click)="descarregar()">
+              @if (aDescarregar()) {
+                <ion-spinner name="crescent" slot="start"></ion-spinner>
+                A descarregar...
+              } @else {
+                <ion-icon slot="start" name="cloud-download-outline"></ion-icon>
+                Download
+              }
+            </ion-button>
+          } @else if (!item.descarregado && item.linkLeituraExterna) {
+            <ion-button shape="round" class="botao-primario" (click)="abrirLeituraExterna(item.linkLeituraExterna)">
+              <ion-icon slot="start" name="globe-outline"></ion-icon>
+              Ler online
+            </ion-button>
+            <ion-button fill="outline" shape="round" [routerLink]="['/ler', item.id]">
+              Prévia
+            </ion-button>
+          } @else if (!item.descarregado) {
             <ion-button shape="round" class="botao-primario" [disabled]="aDescarregar()" (click)="descarregar()">
               @if (aDescarregar()) {
                 <ion-spinner name="crescent" slot="start"></ion-spinner>

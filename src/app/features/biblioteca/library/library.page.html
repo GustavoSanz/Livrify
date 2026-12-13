@@ -33,6 +33,40 @@
       }
     </div>
 
+    @if (browse() === 'tags') {
+      <div class="filtros-linha animar-entrada">
+        @for (t of tagsUnicas(); track t.nome) {
+          <ion-chip [class.ativo]="filtroTag() === t.nome" (click)="filtroTag.set(filtroTag() === t.nome ? '' : t.nome)">
+            <ion-label>#{{ t.nome }} ({{ t.total }})</ion-label>
+          </ion-chip>
+        }
+      </div>
+    } @else if (browse() === 'series') {
+      <div class="filtros-linha animar-entrada">
+        @for (s of seriesUnicas(); track s.nome) {
+          <ion-chip [class.ativo]="filtroSerie() === s.nome" (click)="filtroSerie.set(filtroSerie() === s.nome ? '' : s.nome)">
+            <ion-label>{{ s.nome }} ({{ s.total }})</ion-label>
+          </ion-chip>
+        }
+      </div>
+    } @else if (browse() === 'formats') {
+      <div class="filtros-linha animar-entrada">
+        @for (fmt of ['EPUB', 'TXT']; track fmt) {
+          <ion-chip [class.ativo]="filtroFormato() === fmt" (click)="filtroFormato.set(filtroFormato() === fmt ? '' : fmt)">
+            <ion-label>{{ fmt }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+    }
+
+    <input
+      #seletorFicheiro
+      type="file"
+      accept=".epub,.txt,.md"
+      hidden
+      (change)="aoSelecionarFicheiro($event)"
+    />
+
     <search>
       <form (ngSubmit)="pesquisarNaApi()" class="pesquisa-bloco">
         <ion-searchbar
@@ -44,7 +78,50 @@
           class="barra-pesquisa"
         ></ion-searchbar>
 
+        <div class="filtros-online">
+          <button
+            type="button"
+            class="pill-modo"
+            [class.ativo]="modoPesquisaOnline() === 'contemporaneos'"
+            (click)="modoPesquisaOnline.set('contemporaneos')"
+          >
+            Modernos (2000+)
+          </button>
+          <button
+            type="button"
+            class="pill-modo"
+            [class.ativo]="modoPesquisaOnline() === 'completos'"
+            (click)="modoPesquisaOnline.set('completos')"
+          >
+            Texto Completo
+          </button>
+          <button
+            type="button"
+            class="pill-modo"
+            [class.ativo]="modoPesquisaOnline() === 'todos'"
+            (click)="modoPesquisaOnline.set('todos')"
+          >
+            Todos
+          </button>
+        </div>
+
         <div class="acoes-pesquisa">
+          <ion-button
+            type="button"
+            size="small"
+            fill="outline"
+            shape="round"
+            [disabled]="aImportarFicheiro()"
+            (click)="seletorFicheiro.click()"
+          >
+            @if (aImportarFicheiro()) {
+              <ion-spinner name="crescent" slot="start"></ion-spinner>
+            } @else {
+              <ion-icon slot="start" name="add-circle-outline"></ion-icon>
+            }
+            Importar EPUB/TXT
+          </ion-button>
+
           <ion-button
             type="button"
             size="small"
@@ -58,7 +135,7 @@
             } @else {
               <ion-icon slot="start" name="sparkles-outline"></ion-icon>
             }
-            Recomendar com IA
+            IA
           </ion-button>
 
           <ion-button
@@ -193,12 +270,12 @@
     <section class="livrify-cartao">
       <div class="catalogo-topo">
         <span>{{ livrosFiltrados().length }} livros</span>
-        @if (categoriaAtiva() !== 'All' || pesquisa()) {
+        @if (categoriaAtiva() !== 'All' || pesquisa() || filtroTag() || filtroSerie() || filtroFormato()) {
           <ion-button
             fill="clear"
             size="small"
             type="button"
-            (click)="categoriaAtiva.set('All'); pesquisa.set('')"
+            (click)="limparFiltros()"
           >
             Limpar filtros
           </ion-button>

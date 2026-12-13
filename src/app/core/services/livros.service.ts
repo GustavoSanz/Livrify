@@ -10,6 +10,7 @@ import {
 import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
+import { converterTextoEmCapitulos, importarLivroDeFicheiro } from '../utils/importador-livro';
 
 const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
 const PROXY_FUNNEL = 'https://gustavosanz.taila8ef3d.ts.net/livros';
@@ -66,6 +67,8 @@ const CATALOGO_INICIAL: Livro[] = [
     adicionadoEm: 'Hoje',
     ultimaLeituraEm: '2026-11-27T10:00:00.000Z',
     paraTi: true,
+    tags: ['Contemporâneo', 'Família', 'Leitura Leve'],
+    serie: 'Julia Kou Stories',
     capitulos: [
       {
         numero: 1,
@@ -106,6 +109,8 @@ const CATALOGO_INICIAL: Livro[] = [
     adicionadoEm: 'Hoje',
     ultimaLeituraEm: '2026-11-27T09:30:00.000Z',
     paraTi: true,
+    tags: ['Contemporâneo', 'Romance', 'Identidade'],
+    serie: 'Julia Kou Stories',
     capitulos: [
       {
         numero: 1,
@@ -133,6 +138,8 @@ const CATALOGO_INICIAL: Livro[] = [
     descarregado: true,
     adicionadoEm: 'Ontem',
     ultimaLeituraEm: '2026-11-26T20:00:00.000Z',
+    tags: ['Contemporâneo', 'Jovem Adulto', 'Esperança'],
+    serie: 'Julia Kou Stories',
     capitulos: [
       {
         numero: 1,
@@ -159,6 +166,8 @@ const CATALOGO_INICIAL: Livro[] = [
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'Esta semana',
+    tags: ['Contemporâneo', 'Romance'],
+    serie: 'Julia Kou Stories',
     capitulos: [
       {
         numero: 1,
@@ -167,6 +176,70 @@ const CATALOGO_INICIAL: Livro[] = [
         paragrafos: [
           'Às vezes basta pousar um livro aberto sobre a mesa e oferecer um copo de água para dizer que estamos presentes.',
           'As palavras mais verdadeiras vivem muitas vezes nas pausas entre uma frase e a seguinte.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'hpmor-2015',
+    titulo: 'Harry Potter and the Methods of Rationality',
+    autor: 'Eliezer Yudkowsky',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2015',
+    formato: 'TXT',
+    tamanho: '2.9 mb',
+    sinopse:
+      'Versão moderna e viciante onde Harry cresce apaixonado por ciência e pensamento crítico ao entrar em Hogwarts — texto integral gratuito.',
+    capaUrl: 'https://covers.openlibrary.org/b/id/10762583-M.jpg',
+    totalPaginas: 660,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://hpmor',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Fantasia', 'Jovem Adulto', 'Contemporâneo'],
+    serie: 'Rationality Series',
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Chapter 1: A Day of Very Low Probability',
+        subtitulo: 'Eliezer Yudkowsky',
+        paragrafos: [
+          'Beneath the moonlight glinting off a student’s spectacles, science and magic collide in an unexpected beginning.',
+          'Carrega em Download na página do livro para descarregar todos os capítulos completos gratuitamente.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'blindsight-2006',
+    titulo: 'Blindsight',
+    autor: 'Peter Watts',
+    categoria: 'Contemporâneo',
+    anoPublicado: '2006',
+    formato: 'TXT',
+    tamanho: '640 kb',
+    sinopse:
+      'Thriller moderno de ficção científica sobre o primeiro contacto alienígena e consciência humana (licença Creative Commons, livro completo).',
+    capaUrl: 'https://covers.openlibrary.org/b/id/253096-M.jpg',
+    totalPaginas: 384,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://blindsight00watt',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Sci-Fi', 'Thriller', 'Contemporâneo'],
+    serie: 'Firefall',
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'Prologue: First Contact',
+        subtitulo: 'Peter Watts',
+        paragrafos: [
+          'It didn’t start with fireflies. It started with sixty-five thousand probes falling into Earth’s atmosphere in a single synchronized flash.',
+          'Carrega em Download para ler o romance completo offline.',
         ],
       },
     ],
@@ -186,6 +259,8 @@ const CATALOGO_INICIAL: Livro[] = [
     paginaAtual: 65,
     descarregado: false,
     adicionadoEm: 'Esta semana',
+    tags: ['Contemporâneo', 'Romance'],
+    serie: 'Julia Kou Stories',
     ultimaLeituraEm: '2026-11-27T08:15:00.000Z',
     textoUrl: 'ia://taleoftwocities00dick_0',
     livroCompleto: true,
@@ -458,6 +533,32 @@ export class LivrosService {
       .sort((a, b) => b.totalLivros - a.totalLivros || a.nome.localeCompare(b.nome));
   });
 
+  readonly tagsUnicas = computed(() => {
+    const mapa = new Map<string, number>();
+    for (const livro of this.livrosSignal()) {
+      for (const tag of livro.tags ?? [livro.categoria]) {
+        mapa.set(tag, (mapa.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...mapa.entries()]
+      .map(([nome, total]) => ({ nome, total }))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  });
+
+  readonly seriesUnicas = computed(() => {
+    const mapa = new Map<string, Livro[]>();
+    for (const livro of this.livrosSignal()) {
+      const s = livro.serie?.trim();
+      if (!s) continue;
+      const lista = mapa.get(s) ?? [];
+      lista.push(livro);
+      mapa.set(s, lista);
+    }
+    return [...mapa.entries()]
+      .map(([nome, livros]) => ({ nome, total: livros.length, capa: livros[0]?.capaUrl }))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  });
+
   async onboardingVisto(): Promise<boolean> {
     return this.storage.obter<boolean>(CHAVE_ONBOARDING, false);
   }
@@ -527,10 +628,13 @@ export class LivrosService {
 
     if (alvo.textoUrl && alvo.capitulos.length <= 2) {
       const textoReal = await this.obterTextoLivro(alvo.textoUrl);
-      const extraidos = this.converterEmCapitulos(textoReal, alvo.titulo, alvo.autor);
+      const extraidos = converterTextoEmCapitulos(textoReal, alvo.titulo, alvo.autor);
       if (extraidos.length > 0) {
         capitulos = extraidos;
-        totalPaginas = extraidos.length * 10;
+        totalPaginas = Math.max(
+          extraidos.length * 10,
+          extraidos.reduce((acc, c) => acc + c.paragrafos.length, 0),
+        );
       }
     }
 
@@ -577,29 +681,42 @@ export class LivrosService {
     }
   }
 
+  async importarFicheiroLocal(ficheiro: File): Promise<Livro> {
+    await this.carregar();
+    const novo = await importarLivroDeFicheiro(ficheiro);
+    await this.guardarLivros([novo, ...this.livrosSignal()]);
+    void this.sincronizarLivroCloud(novo);
+    return novo;
+  }
+
   /**
-   * Pesquisa livros completos (Internet Archive / Gutendex) e catálogo (Open Library).
+   * Pesquisa livros completos (Internet Archive / Gutendex) e catálogo moderno (Open Library).
    */
-  async pesquisarOpenLibrary(termo: string): Promise<ResultadoApiLivro[]> {
+  async pesquisarOpenLibrary(
+    termo: string,
+    modo: 'todos' | 'contemporaneos' | 'completos' = 'todos',
+  ): Promise<ResultadoApiLivro[]> {
     const query = termo.trim();
     if (!query) {
       return [];
     }
 
-    const [openLib, gutendex] = await Promise.allSettled([
-      this.pesquisarCatalogoOpenLibrary(query),
-      this.pesquisarGutendex(query),
-    ]);
+    const tarefas: Promise<ResultadoApiLivro[]>[] = [
+      this.pesquisarCatalogoOpenLibrary(query, modo),
+    ];
+    if (modo !== 'contemporaneos') {
+      tarefas.push(this.pesquisarGutendex(query));
+    }
 
+    const resultados = await Promise.allSettled(tarefas);
     const combinados: ResultadoApiLivro[] = [];
-    if (gutendex.status === 'fulfilled') {
-      combinados.push(...gutendex.value);
-    }
-    if (openLib.status === 'fulfilled') {
-      combinados.push(...openLib.value);
+    for (const res of resultados) {
+      if (res.status === 'fulfilled') {
+        combinados.push(...res.value);
+      }
     }
 
-    if (combinados.length === 0 && gutendex.status === 'rejected' && openLib.status === 'rejected') {
+    if (combinados.length === 0 && resultados.every((r) => r.status === 'rejected')) {
       throw new Error('Não foi possível consultar as APIs de livros.');
     }
 
@@ -613,8 +730,18 @@ export class LivrosService {
     }
 
     return [...vistos.values()]
-      .sort((a, b) => Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto)))
-      .slice(0, 12);
+      .sort((a, b) => {
+        if (modo === 'contemporaneos') {
+          const anoA = Number.parseInt(a.anoPublicado, 10) || 0;
+          const anoB = Number.parseInt(b.anoPublicado, 10) || 0;
+          return (
+            Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto)) ||
+            anoB - anoA
+          );
+        }
+        return Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto));
+      })
+      .slice(0, 14);
   }
 
   private async pesquisarGutendex(query: string): Promise<ResultadoApiLivro[]> {
@@ -625,8 +752,8 @@ export class LivrosService {
       try {
         const res = await CapacitorHttp.get({
           url: urlDireto,
-          connectTimeout: 8000,
-          readTimeout: 8000,
+          connectTimeout: 10000,
+          readTimeout: 12000,
         });
         if (res.status >= 200 && res.status < 300) {
           dados =
@@ -650,7 +777,7 @@ export class LivrosService {
 
       for (const url of urls) {
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
           if (r.ok) {
             dados = (await r.json()) as GutendexResposta;
             break;
@@ -666,6 +793,13 @@ export class LivrosService {
         if (!livro.title) {
           return null;
         }
+        const formats = livro.formats ?? {};
+        const urlTxt =
+          formats['text/plain; charset=utf-8'] ||
+          formats['text/plain; charset=us-ascii'] ||
+          formats['text/plain'] ||
+          `https://www.gutenberg.org/ebooks/${livro.id}.txt.utf-8`;
+
         return {
           chaveApi: `gutenberg-${livro.id}`,
           titulo: livro.title,
@@ -673,20 +807,30 @@ export class LivrosService {
           anoPublicado: livro.authors?.[0]?.birth_year
             ? `Séc. ${Math.floor(livro.authors[0].birth_year / 100) + 1}`
             : 'Domínio Público',
-          capaUrl: livro.formats?.['image/jpeg'] || 'assets/shapes.svg',
+          capaUrl: formats['image/jpeg'] || 'assets/shapes.svg',
           categoria: this.mapearCategoria(livro.subjects),
-          textoUrl: `https://archive.org/search?query=${encodeURIComponent(livro.title)}`,
-          livroCompleto: false,
+          textoUrl: urlTxt,
+          livroCompleto: true,
         };
       })
       .filter((item): item is ResultadoApiLivro => item !== null)
-      .slice(0, 6);
+      .slice(0, 8);
   }
 
-  private async pesquisarCatalogoOpenLibrary(query: string): Promise<ResultadoApiLivro[]> {
+  private async pesquisarCatalogoOpenLibrary(
+    query: string,
+    modo: 'todos' | 'contemporaneos' | 'completos',
+  ): Promise<ResultadoApiLivro[]> {
+    const qCompleta =
+      modo === 'contemporaneos'
+        ? `${query} first_publish_year:[2000 TO 2026]`
+        : modo === 'completos'
+          ? `${query} ebook_access:public`
+          : query;
+
     const url =
-      `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}` +
-      '&limit=10&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(qCompleta)}` +
+      '&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
 
     const resposta = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!resposta.ok) {
@@ -701,11 +845,16 @@ export class LivrosService {
         const frase = Array.isArray(doc.first_sentence)
           ? doc.first_sentence[0]
           : doc.first_sentence;
-        const iaPublico =
-          doc.ebook_access === 'public' && doc.ia && doc.ia.length > 0
+        const iaPreferido =
+          doc.ia && doc.ia.length > 0
             ? (doc.ia.find((id) => id.endsWith('gut')) ??
                 doc.ia.find((id) => !id.startsWith('bwb_') && !id.includes('librivox')) ??
                 doc.ia[0])
+            : undefined;
+        const iaPublico = doc.ebook_access === 'public' ? iaPreferido : undefined;
+        const linkEmprestimo =
+          !iaPublico && iaPreferido && doc.ebook_access === 'borrowable'
+            ? `https://archive.org/details/${iaPreferido}`
             : undefined;
 
         return {
@@ -715,11 +864,12 @@ export class LivrosService {
           anoPublicado: doc.first_publish_year ? String(doc.first_publish_year) : 'N/D',
           capaUrl: doc.cover_i
             ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
-            : iaPublico
-              ? `https://archive.org/services/img/${iaPublico}`
+            : iaPreferido
+              ? `https://archive.org/services/img/${iaPreferido}`
               : 'assets/shapes.svg',
-          categoria: this.mapearCategoria(doc.subject),
+          categoria: this.mapearCategoria(doc.subject, doc.first_publish_year),
           textoUrl: iaPublico ? `ia://${iaPublico}` : undefined,
+          linkLeituraExterna: linkEmprestimo,
           livroCompleto: Boolean(iaPublico),
           primeiraFrase: frase,
           totalPaginas: doc.number_of_pages_median,
@@ -763,7 +913,9 @@ export class LivrosService {
       descarregado: false,
       adicionadoEm: 'Hoje',
       textoUrl: item.textoUrl,
+      linkLeituraExterna: item.linkLeituraExterna,
       livroCompleto: item.livroCompleto,
+      tags: [item.categoria, ...(Number.parseInt(item.anoPublicado, 10) >= 2000 ? ['Contemporâneo'] : [])],
       capitulos: [
         {
           numero: 1,
@@ -794,6 +946,8 @@ export class LivrosService {
         textoUrl: base.textoUrl,
         livroCompleto: base.livroCompleto,
         paraTi: base.paraTi,
+        tags: livro.tags ?? base.tags,
+        serie: livro.serie ?? base.serie,
       };
     });
 
@@ -902,33 +1056,13 @@ export class LivrosService {
     return texto.trim();
   }
 
-  private converterEmCapitulos(texto: string, titulo: string, autor: string): CapituloLivro[] {
-    const todosParagrafos = texto
-      .split(/\n\s*\n+/)
-      .map((p) => p.replace(/\s+/g, ' ').trim())
-      .filter((p) => p.length > 25)
-      .slice(0, 240);
-
-    const porCapitulo = 12;
-    const capitulos: CapituloLivro[] = [];
-
-    for (let i = 0; i < todosParagrafos.length; i += porCapitulo) {
-      const numero = capitulos.length + 1;
-      capitulos.push({
-        numero,
-        titulo: `${titulo} — Parte ${numero}`,
-        subtitulo: autor,
-        paragrafos: todosParagrafos.slice(i, i + porCapitulo),
-      });
-    }
-
-    return capitulos;
-  }
-
-  private mapearCategoria(subjects?: string[]): Exclude<CategoriaLivro, 'All'> {
+  private mapearCategoria(subjects?: string[], ano?: number): Exclude<CategoriaLivro, 'All'> {
     const texto = (subjects ?? []).join(' ').toLowerCase();
-    if (texto.includes('action') || texto.includes('adventure') || texto.includes('thriller')) {
+    if (texto.includes('action') || texto.includes('adventure') || texto.includes('thriller') || texto.includes('sci-fi') || texto.includes('fantasy')) {
       return 'Action';
+    }
+    if (ano && ano >= 2000) {
+      return 'Contemporâneo';
     }
     if (texto.includes('classic') || texto.includes('history')) {
       return 'Classics';

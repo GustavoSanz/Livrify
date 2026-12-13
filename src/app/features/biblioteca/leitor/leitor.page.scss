@@ -1,28 +1,90 @@
-.leitor-topo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-block-start: env(safe-area-inset-top);
-  margin-block-end: 1rem;
+.leitor-papel {
+  --background: #fff8ee;
+  color: #242424;
 }
 
-.subtitulo {
-  font-size: 0.9rem;
+@media (prefers-color-scheme: dark) {
+  .leitor-papel {
+    --background: #1b1510;
+    color: #efe7da;
+  }
+}
+
+.leitor-envoltorio {
+  position: relative;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+  min-block-size: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) 1.35rem max(7.5rem, calc(env(safe-area-inset-bottom) + 6rem));
+}
+
+.leitor-cabecalho-figma {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+  min-block-size: 64px;
+  padding-inline-end: 3.4rem;
+}
+
+.subtitulo-livro-topo {
+  font-family: 'Galada', cursive;
+  font-size: 1rem;
   color: var(--livrify-texto-suave);
-  font-style: italic;
+  text-align: center;
+  margin-block-start: 0.4rem;
 }
 
-.topo-botoes {
+.pilula-flutuante-topo {
+  position: fixed;
+  inset-block-start: max(0.9rem, env(safe-area-inset-top));
+  inset-inline-end: 0.9rem;
+  z-index: 20;
   display: flex;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.32rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(8px);
 }
 
-.botao-circular {
-  --background: rgb(158 131 94 / 0.45);
-  --color: var(--livrify-texto);
-  inline-size: 40px;
-  block-size: 40px;
+.pilula-flutuante-dir {
+  position: fixed;
+  inset-block-end: max(1.1rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+  inset-inline-end: 0.9rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.32rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.6);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+}
+
+.btn-circulo-bege {
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 50%;
+  border: 0;
+  background: #d5c6b2;
+  color: #231d15;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+  transition: transform 0.18s ease, background-color 0.22s ease, color 0.22s ease;
+
+  &:active {
+    transform: scale(0.92);
+  }
+
+  &.ativo-escuro {
+    background: #382e21;
+    color: #fff8ee;
+  }
 }
 
 .vista-capa {
@@ -30,7 +92,7 @@
   flex-direction: column;
   align-items: center;
   gap: 1rem;
-  padding-block: 1rem;
+  padding-block: 2rem;
 }
 
 .capa-leitor {
@@ -39,64 +101,108 @@
   cursor: pointer;
 }
 
-.barra-lateral {
-  display: flex;
-  gap: 0.75rem;
-}
-
 .paginacao {
   margin: 0;
   color: var(--livrify-texto-suave);
   font-size: 0.95rem;
 }
 
-.folha-leitura {
-  padding: 1.25rem;
+.folha-leitura-figma {
+  padding-inline-end: 1.9rem;
 }
 
-.folha-cabecalho {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
+.titulo-capitulo-figma {
+  margin: 1rem 0 0.2rem;
+  font-family: 'Galada', cursive;
+  font-size: 2.35rem;
+  line-height: 1.05;
+  font-weight: 400;
+  color: #382e21;
 }
 
-.folha-cabecalho h1 {
+.titulo-livro-capitulo {
   margin: 0;
-  font-size: 1.6rem;
+  font-family: 'Galada', cursive;
+  font-size: 1.35rem;
+  color: #382e21;
 }
 
-.capitulo-nome {
-  margin: 0.15rem 0 0.75rem;
-  font-weight: 600;
+.capitulo-sub-meta {
+  margin: 0.2rem 0 0.9rem;
+  font-size: 0.8rem;
   color: var(--livrify-texto-suave);
 }
 
 .dica-destaque {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--livrify-texto-suave);
-  margin-block: 0 0.75rem;
+  margin: 0 0 1rem;
 }
 
-.paragrafo {
-  margin: 0 0 0.85rem;
-  line-height: 1.6;
-  padding: 0.35rem 0.5rem;
+.paragrafo-figma {
+  margin: 0 0 0.95rem;
+  font-family: 'Goudy Bookletter 1911', 'Brygada 1918', Georgia, serif;
+  font-size: 1.06rem;
+  line-height: 1.58;
+  text-align: justify;
+  padding: 0.3rem 0.45rem;
   border-radius: 8px;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  user-select: text;
+  transition: background-color 0.28s ease;
+
+  &.destacado {
+    background: #f7ffa0;
+    color: #1f1a12;
+  }
+
+  &.em-leitura {
+    background: #f7ffa0;
+    color: #1f1a12;
+    box-shadow: inset 3px 0 0 #9e835e;
+  }
 }
 
-.paragrafo.destacado {
-  background: var(--livrify-marcador);
-}
-
-.controlos-leitor {
+.controlos-capitulo {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  margin-block-start: 1.25rem;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid color-mix(in srgb, var(--livrify-borda) 30%, transparent);
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .titulo-capitulo-figma,
+  .titulo-livro-capitulo {
+    color: #f3e8d7;
+  }
+
+  .pilula-flutuante-topo,
+  .pilula-flutuante-dir {
+    background: rgb(35 28 20 / 0.72);
+  }
+
+  .btn-circulo-bege {
+    background: #524331;
+    color: #f5efe6;
+
+    &.ativo-escuro {
+      background: #a58a64;
+      color: #1b1510;
+    }
+  }
+
+  .paragrafo-figma.destacado,
+  .paragrafo-figma.em-leitura {
+    background: rgb(247 255 160 / 0.22);
+    color: #fff8ee;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-circulo-bege,
+  .paragrafo-figma {
+    transition: background-color 0.15s ease;
+    transform: none !important;
+  }
 }

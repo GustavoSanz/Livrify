@@ -11,12 +11,19 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  arrowForwardOutline,
   bookmarkOutline,
+  bulbOutline,
+  chatbubbleEllipsesOutline,
   checkmarkOutline,
   closeOutline,
+  documentTextOutline,
   headsetOutline,
+  journalOutline,
   keyOutline,
+  languageOutline,
   listOutline,
+  moonOutline,
   optionsOutline,
   pauseOutline,
   playBackOutline,
@@ -24,6 +31,7 @@ import {
   playOutline,
   playSkipBackOutline,
   playSkipForwardOutline,
+  sendOutline,
   sparklesOutline,
   stopOutline,
   volumeHighOutline,
@@ -33,13 +41,16 @@ import {
   ESTILOS_NARRACAO,
   EstiloNarracaoId,
   ModeloGeminiTts,
-  VOZES_GEMINI,
+  SleepTimerOpcao,
+  VOZES_LISTENING,
 } from '../../../core/services/audiolivro.service';
 import { FeedbackService } from '../../../core/services/feedback.service';
+import { AcaoAssistenteFrase, IaService } from '../../../core/services/ia.service';
 import { LivrosService } from '../../../core/services/livros.service';
 import { TextbookService } from '../../../core/services/textbook.service';
 
-const VELOCIDADES = [0.85, 1.0, 1.15, 1.3];
+const VELOCIDADES_LISTENING = [0.8, 1, 1.25, 1.5, 2];
+const SLEEP_TIMERS: SleepTimerOpcao[] = [0, 15, 30, 45];
 
 @Component({
   selector: 'app-leitor',
@@ -60,20 +71,33 @@ export class LeitorPage {
   private readonly livrosService = inject(LivrosService);
   private readonly textbookService = inject(TextbookService);
   private readonly feedback = inject(FeedbackService);
+  private readonly iaService = inject(IaService);
   private readonly router = inject(Router);
   protected readonly audiolivro = inject(AudiolivroService);
 
   readonly id = input.required<string>();
   readonly livro = computed(() => this.livrosService.obterPorId(this.id()));
 
-  readonly mostrarCapa = signal(true);
+  readonly mostrarCapa = signal(false);
   readonly indiceCapitulo = signal(0);
   readonly paragrafoDestacado = signal<number | null>(null);
-  readonly mostrarEstudio = signal(false);
+  readonly textoSelecionado = signal('');
+
+  readonly mostrarListening = signal(false);
+  readonly mostrarAvancadoTts = signal(false);
+  readonly mostrarIndiceCapitulos = signal(false);
   readonly chaveApiRascunho = signal('');
 
-  protected readonly vozesGemini = VOZES_GEMINI;
+  readonly aConsultarIa = signal(false);
+  readonly acaoIaAtual = signal<AcaoAssistenteFrase | null>(null);
+  readonly respostaIa = signal('');
+  readonly motorIaResposta = signal<'ollama' | 'gemini' | 'local' | null>(null);
+  readonly mostrarPerguntaIa = signal(false);
+  readonly perguntaIaTexto = signal('');
+
+  protected readonly vozesListening = VOZES_LISTENING;
   protected readonly estilosNarracao = ESTILOS_NARRACAO;
+  protected readonly velocidadesListening = VELOCIDADES_LISTENING;
 
   readonly capituloAtual = computed(() => {
     const item = this.livro();
@@ -83,17 +107,21 @@ export class LeitorPage {
     return item.capitulos[this.indiceCapitulo()] ?? item.capitulos[0];
   });
 
-  readonly rotuloEstadoAudio = computed(() => {
-    const est = this.audiolivro.estado();
-    const cfg = this.audiolivro.config();
-    if (est === 'a_gerar') return 'A sintetizar voz expressiva...';
-    if (est === 'pausado') return 'Audiolivro em pausa';
-    if (this.audiolivro.motorAtivo() === 'gemini') {
-      return this.audiolivro.dialogoAtivo()
-        ? `Gemini · ${cfg.vozNarrador} + ${cfg.vozPersonagem}`
-        : `Gemini · ${cfg.vozNarrador}`;
+  readonly progressoAudio = computed(() => {
+    const total = this.audiolivro.totalSegmentos();
+    if (total <= 0) return 0;
+    return Math.min(1, (this.audiolivro.indiceSegmento() + 1) / total);
+  });
+
+  readonly rotuloSleepTimer = computed(() => {
+    const restante = this.audiolivro.sleepRestanteSegundos();
+    if (restante !== null && restante > 0) {
+      const m = Math.floor(restante / 60);
+      const s = restante % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
     }
-    return 'Voz do dispositivo';
+    const opt = this.audiolivro.sleepTimerOpcao();
+    return opt > 0 ? `${opt} min` : 'Off';
   });
 
   constructor() {
@@ -114,6 +142,14 @@ export class LeitorPage {
       volumeHighOutline,
       checkmarkOutline,
       keyOutline,
+      bulbOutline,
+      documentTextOutline,
+      languageOutline,
+      chatbubbleEllipsesOutline,
+      sendOutline,
+      moonOutline,
+      arrowForwardOutline,
+      journalOutline,
     });
 
     effect(() => {
@@ -145,29 +181,114 @@ export class LeitorPage {
     this.mostrarCapa.update((v) => !v);
   }
 
-  async mudarCapitulo(delta: number): Promise<void> {
+  async irParaCapitulo(indice: number): Promise<void> {
     const item = this.livro();
-    if (!item) {
-      return;
-    }
+    if (!item) return;
     await this.audiolivro.parar();
-    const proximo = Math.max(0, Math.min(this.indiceCapitulo() + delta, item.capitulos.length - 1));
-    this.indiceCapitulo.set(proximo);
-    this.paragrafoDestacado.set(null);
-
-    const novaPagina = Math.min(item.totalPaginas, item.paginaAtual + (delta > 0 ? 12 : -12));
-    await this.livrosService.registarLeitura(item.id, novaPagina, 2);
+    this.indiceCapitulo.set(Math.max(0, Math.min(indice, item.capitulos.length - 1)));
+    this.fecharPainelFrase();
+    this.mostrarCapa.set(false);
+    this.mostrarIndiceCapitulos.set(false);
+    await this.livrosService.registarLeitura(item.id, Math.min(item.totalPaginas, indice * 12 + 1), 2);
   }
 
-  async destacarParagrafo(indice: number, texto: string): Promise<void> {
+  async mudarCapitulo(delta: number): Promise<void> {
     const item = this.livro();
-    if (!item) {
+    if (!item) return;
+    await this.irParaCapitulo(this.indiceCapitulo() + delta);
+  }
+
+  selecionarParagrafo(indice: number, textoParagrafo: string): void {
+    const selecaoNativa =
+      typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
+
+    const trecho =
+      selecaoNativa && selecaoNativa.length >= 4 && selecaoNativa.length <= textoParagrafo.length + 120
+        ? selecaoNativa
+        : textoParagrafo;
+
+    if (this.paragrafoDestacado() === indice && this.textoSelecionado() === trecho && !selecaoNativa) {
+      this.fecharPainelFrase();
       return;
     }
+
     this.paragrafoDestacado.set(indice);
-    await this.textbookService.criarDestaqueRapido(item, texto);
+    this.textoSelecionado.set(trecho);
+    this.respostaIa.set('');
+    this.acaoIaAtual.set(null);
+    this.mostrarPerguntaIa.set(false);
+    this.mostrarListening.set(false);
+  }
+
+  fecharPainelFrase(): void {
+    this.paragrafoDestacado.set(null);
+    this.textoSelecionado.set('');
+    this.respostaIa.set('');
+    this.acaoIaAtual.set(null);
+    this.mostrarPerguntaIa.set(false);
+    this.perguntaIaTexto.set('');
+    if (typeof window !== 'undefined') {
+      window.getSelection()?.removeAllRanges();
+    }
+  }
+
+  async guardarFraseNoTextBook(): Promise<void> {
+    const item = this.livro();
+    const frase = this.textoSelecionado().trim();
+    if (!item || !frase) return;
+
+    await this.textbookService.criarDestaqueRapido(item, frase);
     await this.livrosService.registarLeitura(item.id, item.paginaAtual + 1, 1);
     await this.feedback.sucesso('Frase destacada e guardada no TextBook!');
+  }
+
+  async consultarIaFrase(acao: AcaoAssistenteFrase): Promise<void> {
+    const frase = this.textoSelecionado().trim();
+    const item = this.livro();
+    if (!frase) return;
+
+    if (acao === 'perguntar' && !this.perguntaIaTexto().trim()) {
+      this.mostrarPerguntaIa.set(true);
+      return;
+    }
+
+    this.aConsultarIa.set(true);
+    this.acaoIaAtual.set(acao);
+    this.respostaIa.set('');
+    try {
+      const res = await this.iaService.assistirFrase({
+        frase,
+        acao,
+        pergunta: acao === 'perguntar' ? this.perguntaIaTexto().trim() : undefined,
+        tituloLivro: item?.titulo,
+      });
+      this.respostaIa.set(res.texto);
+      this.motorIaResposta.set(res.motor);
+    } catch {
+      this.respostaIa.set('Não foi possível contactar a IA neste momento.');
+      this.motorIaResposta.set('local');
+    } finally {
+      this.aConsultarIa.set(false);
+    }
+  }
+
+  async guardarExplicacaoIaNoTextBook(): Promise<void> {
+    const item = this.livro();
+    const frase = this.textoSelecionado().trim();
+    const explicacao = this.respostaIa().trim();
+    if (!item || !frase || !explicacao) return;
+
+    await this.textbookService.criar(
+      {
+        livroId: item.id,
+        citacao: frase,
+        comentario: explicacao,
+        tagsTexto: '#ia, #explicação',
+        tipo: 'nota',
+      },
+      item,
+    );
+    await this.feedback.sucesso('Explicação da IA guardada no TextBook!');
   }
 
   async alternarAudio(paragrafoInicial = 0): Promise<void> {
@@ -205,11 +326,22 @@ export class LeitorPage {
     await this.audiolivro.parar();
   }
 
+  async definirVelocidade(v: number): Promise<void> {
+    await this.audiolivro.atualizarConfig({ velocidade: v });
+  }
+
   async alternarVelocidade(): Promise<void> {
     const atual = this.audiolivro.config().velocidade;
-    const pos = VELOCIDADES.indexOf(atual);
-    const proxima = VELOCIDADES[(pos + 1) % VELOCIDADES.length];
-    await this.audiolivro.atualizarConfig({ velocidade: proxima });
+    const pos = VELOCIDADES_LISTENING.indexOf(atual);
+    const proxima = VELOCIDADES_LISTENING[(pos + 1) % VELOCIDADES_LISTENING.length];
+    await this.definirVelocidade(proxima);
+  }
+
+  alternarSleepTimer(): void {
+    const atual = this.audiolivro.sleepTimerOpcao();
+    const idx = SLEEP_TIMERS.indexOf(atual);
+    const proximo = SLEEP_TIMERS[(idx + 1) % SLEEP_TIMERS.length];
+    this.audiolivro.definirSleepTimer(proximo);
   }
 
   async selecionarVozNarrador(vozId: string): Promise<void> {
@@ -247,9 +379,10 @@ export class LeitorPage {
     );
   }
 
-  async ouvirAmostra(): Promise<void> {
+  async ouvirAmostra(vozId?: string, evento?: Event): Promise<void> {
+    evento?.stopPropagation();
     try {
-      await this.audiolivro.ouvirAmostra();
+      await this.audiolivro.ouvirAmostra(vozId);
     } catch {
       await this.feedback.erro('Não foi possível reproduzir a amostra de voz.');
     }
@@ -257,9 +390,7 @@ export class LeitorPage {
 
   async criarNotaManual(): Promise<void> {
     const item = this.livro();
-    if (!item) {
-      return;
-    }
+    if (!item) return;
     await this.router.navigate(['/textbook/nova'], { queryParams: { livroId: item.id } });
   }
 }

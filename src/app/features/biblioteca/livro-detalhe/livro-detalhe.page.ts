@@ -1,5 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { IonButton, IonContent, IonIcon, IonSpinner } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -7,6 +9,7 @@ import {
   closeOutline,
   cloudDownloadOutline,
   ellipsisHorizontal,
+  globeOutline,
 } from 'ionicons/icons';
 import { FeedbackService } from '../../../core/services/feedback.service';
 import { LivrosService } from '../../../core/services/livros.service';
@@ -27,7 +30,7 @@ export class LivroDetalhePage {
   readonly aDescarregar = signal(false);
 
   constructor() {
-    addIcons({ closeOutline, cloudDownloadOutline, bookOutline, ellipsisHorizontal });
+    addIcons({ closeOutline, cloudDownloadOutline, bookOutline, ellipsisHorizontal, globeOutline });
   }
 
   ionViewWillEnter(): void {
@@ -48,6 +51,14 @@ export class LivroDetalhePage {
       await this.feedback.erro('Não foi possível descarregar o texto completo agora.');
     } finally {
       this.aDescarregar.set(false);
+    }
+  }
+
+  async abrirLeituraExterna(url: string): Promise<void> {
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url });
+    } else {
+      window.open(url, '_blank', 'noopener');
     }
   }
 

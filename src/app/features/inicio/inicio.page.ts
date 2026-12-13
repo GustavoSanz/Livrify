@@ -13,13 +13,13 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  bookOutline,
+  albumsOutline,
   chevronForwardOutline,
-  flameOutline,
-  heartOutline,
-  libraryOutline,
+  documentTextOutline,
+  listOutline,
   peopleOutline,
   personOutline,
+  pricetagOutline,
 } from 'ionicons/icons';
 import { AuthService } from '../../core/services/auth.service';
 import { LivrosService } from '../../core/services/livros.service';
@@ -55,10 +55,10 @@ export class InicioPage {
       personOutline,
       chevronForwardOutline,
       peopleOutline,
-      heartOutline,
-      flameOutline,
-      libraryOutline,
-      bookOutline,
+      albumsOutline,
+      pricetagOutline,
+      documentTextOutline,
+      listOutline,
     });
   }
 

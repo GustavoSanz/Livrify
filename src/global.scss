@@ -52,6 +52,7 @@
   border-radius: 18px;
   padding: 1rem;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
 }
 
 .livrify-cartao ion-list,
@@ -68,6 +69,7 @@
   border-radius: 16px;
   background: #d9d9d9;
   box-shadow: 0 4px 8px rgb(0 0 0 / 0.22);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
 }
 
 /* Campos de formulário compactos */
@@ -135,6 +137,43 @@ ion-select[fill][label] {
   text-decoration: none;
   color: inherit;
   min-inline-size: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+}
+
+@keyframes livrifySurgirSuave {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animar-entrada {
+  animation: livrifySurgirSuave 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .livrify-cartao,
+  .livrify-capa,
+  .cartao-livro {
+    transition: opacity 0.16s ease;
+
+    &:active {
+      transform: none;
+    }
+  }
+
+  .animar-entrada {
+    animation: none;
+  }
 }
 
 .livro-titulo {

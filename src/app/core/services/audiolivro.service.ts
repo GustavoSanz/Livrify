@@ -26,6 +26,18 @@ export interface VozGeminiOpcao {
   descricao: string;
 }
 
+export interface VozListeningOpcao {
+  id: string;
+  nome: string;
+  regiao: 'American' | 'British';
+  geminiVoice: string;
+  idiomaPreferido: 'en-US' | 'en-GB';
+  genero: 'feminino' | 'masculino';
+  pitchHint: number;
+}
+
+export type SleepTimerOpcao = 0 | 15 | 30 | 45 | -1;
+
 export interface EstiloNarracaoOpcao {
   id: EstiloNarracaoId;
   rotulo: string;
@@ -62,6 +74,54 @@ interface ItemAudioCache {
   blobUrl: string;
   temDialogo: boolean;
 }
+
+export const VOZES_LISTENING: VozListeningOpcao[] = [
+  {
+    id: 'Sulafat',
+    nome: 'Heart',
+    regiao: 'American',
+    geminiVoice: 'Sulafat',
+    idiomaPreferido: 'en-US',
+    genero: 'feminino',
+    pitchHint: 1.04,
+  },
+  {
+    id: 'Vindemiatrix',
+    nome: 'Bella',
+    regiao: 'American',
+    geminiVoice: 'Vindemiatrix',
+    idiomaPreferido: 'en-US',
+    genero: 'feminino',
+    pitchHint: 1.08,
+  },
+  {
+    id: 'Gacrux',
+    nome: 'Michael',
+    regiao: 'American',
+    geminiVoice: 'Gacrux',
+    idiomaPreferido: 'en-US',
+    genero: 'masculino',
+    pitchHint: 0.92,
+  },
+  {
+    id: 'Kore',
+    nome: 'Emma',
+    regiao: 'British',
+    geminiVoice: 'Kore',
+    idiomaPreferido: 'en-GB',
+    genero: 'feminino',
+    pitchHint: 1.03,
+  },
+  {
+    id: 'Algenib',
+    nome: 'George',
+    regiao: 'British',
+    geminiVoice: 'Algenib',
+    idiomaPreferido: 'en-GB',
+    genero: 'masculino',
+    pitchHint: 0.9,
+  },
+];
 
 export const VOZES_GEMINI: VozGeminiOpcao[] = [
   { id: 'Sulafat', nome: 'Sulafat', timbre: 'Calorosa', descricao: 'Narradora envolvente' },
@@ -166,6 +226,12 @@ export class AudiolivroService {
   private readonly proxyGeminiDisponivelSignal = signal(false);
   readonly proxyGeminiDisponivel = this.proxyGeminiDisponivelSignal.asReadonly();
 
+  private readonly sleepTimerOpcaoSignal = signal<SleepTimerOpcao>(0);
+  readonly sleepTimerOpcao = this.sleepTimerOpcaoSignal.asReadonly();
+
+  private readonly sleepRestanteSegundosSignal = signal<number | null>(null);
+  readonly sleepRestanteSegundos = this.sleepRestanteSegundosSignal.asReadonly();
+
   readonly geminiConfigurado = computed(
     () => Boolean(this.configSignal().geminiApiKey.trim()) || this.proxyGeminiDisponivelSignal(),
   );
@@ -178,6 +244,8 @@ export class AudiolivroService {
   private cacheAudio = new Map<string, ItemAudioCache>();
   private pedidosEmCurso = new Map<string, Promise<ItemAudioCache>>();
   private configCarregada = false;
+  private timerSleepInterval?: ReturnType<typeof setInterval>;
+  private cancelarFalaAtiva?: () => void;
 
   async carregarConfig(): Promise<void> {
     if (!this.configCarregada) {
@@ -296,14 +364,20 @@ export class AudiolivroService {
     await this.tocarApartirDe(alvo, token);
   }
 
-  async ouvirAmostra(): Promise<void> {
+  async ouvirAmostra(vozIdOpcional?: string): Promise<void> {
     await this.carregarConfig();
+    if (vozIdOpcional) {
+      await this.atualizarConfig({ vozNarrador: vozIdOpcional });
+    }
     this.pararInterno(false);
 
     const cfg = this.configSignal();
-    const texto = cfg.modoTeatro
-      ? 'Abriu o livro antigo junto à janela. "Esta história vai ganhar voz própria!", murmurou com um sorriso.'
-      : 'Abriu o livro antigo junto à janela, deixando que cada palavra ganhasse vida e ritmo próprio.';
+    const voz = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador);
+    const texto = voz
+      ? `Hi, I am ${voz.nome}. Enjoy reading and listening to your favorite stories in Livrify.`
+      : cfg.modoTeatro
+        ? 'Abriu o livro antigo junto à janela. "Esta história vai ganhar voz própria!", murmurou com um sorriso.'
+        : 'Abriu o livro antigo junto à janela, deixando que cada palavra ganhasse vida e ritmo próprio.';
 
     this.segmentos = [{ indice: 0, paragrafoIndex: 0, texto }];
     this.totalSegmentosSignal.set(1);
@@ -311,6 +385,40 @@ export class AudiolivroService {
 
     const token = ++this.execucaoId;
     await this.tocarApartirDe(0, token);
+  }
+
+  definirSleepTimer(minutos: SleepTimerOpcao): void {
+    this.limparTimerSleep();
+    this.sleepTimerOpcaoSignal.set(minutos);
+
+    if (minutos <= 0) {
+      this.sleepRestanteSegundosSignal.set(null);
+      return;
+    }
+
+    this.sleepRestanteSegundosSignal.set(minutos * 60);
+    this.timerSleepInterval = setInterval(() => {
+      if (this.estadoSignal() !== 'a_reproduzir' && this.estadoSignal() !== 'a_gerar') {
+        return;
+      }
+      const restante = (this.sleepRestanteSegundosSignal() ?? 0) - 1;
+      if (restante <= 0) {
+        this.limparTimerSleep();
+        this.sleepTimerOpcaoSignal.set(0);
+        this.sleepRestanteSegundosSignal.set(null);
+        void this.pausar();
+        this.avisoMotorSignal.set('Temporizador concluído — leitura em pausa.');
+        return;
+      }
+      this.sleepRestanteSegundosSignal.set(restante);
+    }, 1000);
+  }
+
+  private limparTimerSleep(): void {
+    if (this.timerSleepInterval) {
+      clearInterval(this.timerSleepInterval);
+      this.timerSleepInterval = undefined;
+    }
   }
 
   async parar(): Promise<void> {
@@ -326,6 +434,9 @@ export class AudiolivroService {
     this.indiceSegmentoSignal.set(0);
 
     if (limparSegmentos) {
+      this.limparTimerSleep();
+      this.sleepTimerOpcaoSignal.set(0);
+      this.sleepRestanteSegundosSignal.set(null);
       this.segmentos = [];
       this.totalSegmentosSignal.set(0);
     }
@@ -333,7 +444,18 @@ export class AudiolivroService {
 
   private pararAudioECancelarNativo(): void {
     this.libertarAudioAtual();
-    void SpeechSynthesis.cancel().catch(() => undefined);
+    this.cancelarFalaAtiva?.();
+    this.cancelarFalaAtiva = undefined;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignora erro no browser
+      }
+    }
+    if (Capacitor.isNativePlatform()) {
+      void SpeechSynthesis.cancel().catch(() => undefined);
+    }
   }
 
   private libertarAudioAtual(): void {
@@ -388,7 +510,15 @@ export class AudiolivroService {
         this.motorAtivoSignal.set('nativo');
         this.dialogoAtivoSignal.set(false);
         this.estadoSignal.set('a_reproduzir');
-        await this.reproduzirNativo(seg.texto);
+        try {
+          await this.reproduzirNativo(seg.texto, token);
+        } catch (erroNativo) {
+          if (token !== this.execucaoId) return;
+          const detalhe = erroNativo instanceof Error ? erroNativo.message : 'TTS indisponível';
+          this.avisoMotorSignal.set(`Não foi possível ler em voz alta (${detalhe}).`);
+          this.pararInterno(true);
+          return;
+        }
       }
     }
 
@@ -427,22 +557,214 @@ export class AudiolivroService {
     });
   }
 
-  private async reproduzirNativo(texto: string): Promise<void> {
+  private async reproduzirNativo(texto: string, token: number): Promise<void> {
     const cfg = this.configSignal();
     const estilo = this.obterEstiloAtual();
-    const idioma = this.detetarIdiomaSimples(texto);
+    const vozListening = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador);
+    const idiomaTexto = this.detetarIdiomaSimples(texto);
+    const idioma =
+      idiomaTexto === 'en-US' && vozListening ? vozListening.idiomaPreferido : idiomaTexto;
+    const rate = Number(Math.max(0.6, Math.min(2.0, cfg.velocidade * estilo.rateMult)).toFixed(2));
+    const pitch = Number(
+      Math.max(0.7, Math.min(1.4, estilo.pitch * (vozListening?.pitchHint ?? 1.0))).toFixed(2),
+    );
+
+    if (!Capacitor.isNativePlatform()) {
+      await this.reproduzirWebSpeech(texto, idioma, rate, pitch, token);
+      return;
+    }
 
     const vozEscolhida =
-      cfg.vozNativaId || this.escolherMelhorVozNativa(idioma) || undefined;
+      cfg.vozNativaId || this.escolherMelhorVozNativa(idioma, vozListening?.genero) || undefined;
 
-    await SpeechSynthesis.speak({
+    await this.falarComCapacitorAguardandoFim({
       text: texto,
       language: idioma,
       voiceId: vozEscolhida,
-      rate: Number(Math.max(0.6, Math.min(2.0, cfg.velocidade * estilo.rateMult)).toFixed(2)),
-      pitch: estilo.pitch,
-      volume: 1.0,
-      queueStrategy: 'Flush',
+      rate,
+      pitch,
+      token,
+    });
+  }
+
+  private async falarComCapacitorAguardandoFim(opcoes: {
+    text: string;
+    language: string;
+    voiceId?: string;
+    rate: number;
+    pitch: number;
+    token: number;
+  }): Promise<void> {
+    const executarUmaTentativa = (voiceId?: string, language = opcoes.language) =>
+      new Promise<void>((resolve, reject) => {
+        let concluido = false;
+        let utteranceAlvo = '';
+        let hEnd: { remove: () => Promise<void> } | undefined;
+        let hErr: { remove: () => Promise<void> } | undefined;
+        let timerSeguranca: ReturnType<typeof setTimeout> | undefined;
+
+        const limpar = () => {
+          if (timerSeguranca) {
+            clearTimeout(timerSeguranca);
+            timerSeguranca = undefined;
+          }
+          void hEnd?.remove().catch(() => undefined);
+          void hErr?.remove().catch(() => undefined);
+          if (this.cancelarFalaAtiva === cancelar) {
+            this.cancelarFalaAtiva = undefined;
+          }
+        };
+
+        const finalizar = (erro?: Error) => {
+          if (concluido) return;
+          concluido = true;
+          limpar();
+          if (erro && opcoes.token === this.execucaoId) {
+            reject(erro);
+          } else {
+            resolve();
+          }
+        };
+
+        const cancelar = () => finalizar();
+        this.cancelarFalaAtiva = cancelar;
+
+        const maxEsperaMs = Math.max(20000, Math.round((opcoes.text.length * 130) / opcoes.rate));
+        timerSeguranca = setTimeout(() => finalizar(), maxEsperaMs);
+
+        void (async () => {
+          try {
+            hEnd = await SpeechSynthesis.addListener('end', (ev) => {
+              if (!utteranceAlvo || ev.utteranceId === utteranceAlvo) {
+                finalizar();
+              }
+            });
+            hErr = await SpeechSynthesis.addListener('error', (ev) => {
+              if (!utteranceAlvo || ev.utteranceId === utteranceAlvo) {
+                finalizar(new Error(ev.error || 'Erro no motor de voz'));
+              }
+            });
+
+            if (opcoes.token !== this.execucaoId) {
+              finalizar();
+              return;
+            }
+
+            const res = await SpeechSynthesis.speak({
+              text: opcoes.text,
+              language,
+              ...(voiceId ? { voiceId } : {}),
+              rate: opcoes.rate,
+              pitch: opcoes.pitch,
+              volume: 1.0,
+              queueStrategy: 'Flush',
+            });
+            utteranceAlvo = res?.utteranceId || '';
+          } catch (erro) {
+            finalizar(erro instanceof Error ? erro : new Error('Falha ao iniciar TTS nativo'));
+          }
+        })();
+      });
+
+    try {
+      await executarUmaTentativa(opcoes.voiceId, opcoes.language);
+    } catch {
+      if (opcoes.token !== this.execucaoId) return;
+      // Fallback sem voiceId (usa voz padrão do sistema) e tenta pt-BR caso pt-PT falhe
+      try {
+        await executarUmaTentativa(undefined, opcoes.language);
+      } catch {
+        if (opcoes.token !== this.execucaoId) return;
+        const idiomaAlternativo = opcoes.language.startsWith('pt') ? 'pt-BR' : 'en-US';
+        await executarUmaTentativa(undefined, idiomaAlternativo);
+      }
+    }
+  }
+
+  private async reproduzirWebSpeech(
+    texto: string,
+    idioma: string,
+    rate: number,
+    pitch: number,
+    token: number,
+  ): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      throw new Error('Síntese de voz não suportada neste navegador.');
+    }
+
+    const synth = window.speechSynthesis;
+    const partes = this.dividirTextoLongo(texto, 210);
+    const vozes = await this.obterVozesWeb(synth);
+    const prefixo = idioma.split('-')[0].toLowerCase();
+    const vozCompat =
+      vozes.find((v) => v.lang.toLowerCase() === idioma.toLowerCase()) ??
+      vozes.find((v) => v.lang.toLowerCase().startsWith(prefixo)) ??
+      null;
+
+    for (const parte of partes) {
+      if (token !== this.execucaoId) return;
+      await new Promise<void>((resolve, reject) => {
+        let terminado = false;
+        const ut = new SpeechSynthesisUtterance(parte);
+        ut.lang = vozCompat?.lang || idioma;
+        if (vozCompat) {
+          ut.voice = vozCompat;
+        }
+        ut.rate = rate;
+        ut.pitch = pitch;
+
+        const cancelar = () => {
+          if (terminado) return;
+          terminado = true;
+          resolve();
+        };
+        this.cancelarFalaAtiva = cancelar;
+
+        ut.onend = () => {
+          if (terminado) return;
+          terminado = true;
+          if (this.cancelarFalaAtiva === cancelar) {
+            this.cancelarFalaAtiva = undefined;
+          }
+          resolve();
+        };
+        ut.onerror = (ev) => {
+          if (terminado) return;
+          terminado = true;
+          if (this.cancelarFalaAtiva === cancelar) {
+            this.cancelarFalaAtiva = undefined;
+          }
+          if (ev.error === 'canceled' || ev.error === 'interrupted' || token !== this.execucaoId) {
+            resolve();
+          } else {
+            reject(new Error(`Web Speech: ${ev.error}`));
+          }
+        };
+
+        synth.cancel();
+        synth.speak(ut);
+      });
+    }
+  }
+
+  private obterVozesWeb(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
+    const atuais = synth.getVoices();
+    if (atuais.length > 0) {
+      return Promise.resolve(atuais);
+    }
+    return new Promise((resolve) => {
+      let resolvido = false;
+      const timer = setTimeout(() => {
+        if (resolvido) return;
+        resolvido = true;
+        resolve(synth.getVoices());
+      }, 600);
+      synth.onvoiceschanged = () => {
+        if (resolvido) return;
+        resolvido = true;
+        clearTimeout(timer);
+        resolve(synth.getVoices());
+      };
     });
   }
 
@@ -799,15 +1121,27 @@ export class AudiolivroService {
     return scoreEn > scorePt ? 'en-US' : 'pt-PT';
   }
 
-  private escolherMelhorVozNativa(idioma: string): string | null {
+  private escolherMelhorVozNativa(
+    idioma: string,
+    generoPreferido?: 'feminino' | 'masculino',
+  ): string | null {
     const vozes = this.vozesNativasSignal();
     if (vozes.length === 0) return null;
 
     const prefixo = idioma.split('-')[0].toLowerCase();
     const doIdioma = vozes.filter((v) => v.language?.toLowerCase().startsWith(prefixo));
-    const preferida =
-      doIdioma.find((v) => v.language?.toLowerCase() === idioma.toLowerCase()) ?? doIdioma[0];
-    return preferida?.id ?? null;
+    const exatas = doIdioma.filter((v) => v.language?.toLowerCase() === idioma.toLowerCase());
+    const candidatas = exatas.length > 0 ? exatas : doIdioma;
+    if (candidatas.length === 0) return null;
+
+    if (generoPreferido === 'masculino') {
+      const masc = candidatas.find((v) => /male|iom|iol|tpd|gba|george|michael|david/i.test(v.name));
+      if (masc) return masc.id;
+    } else if (generoPreferido === 'feminino') {
+      const fem = candidatas.find((v) => /female|sfg|iob|tpf|emma|bella|zira|samantha/i.test(v.name));
+      if (fem) return fem.id;
+    }
+    return candidatas[0]?.id ?? null;
   }
 
   private async verificarProxyGemini(): Promise<void> {

@@ -63,31 +63,36 @@
     <section class="secao">
       <h2 class="livrify-titulo">Browse</h2>
 
-      <div class="livrify-cartao lista-browse-cartao">
+      <div class="livrify-cartao lista-browse-cartao animar-entrada">
         <ion-list lines="full">
           <ion-item button routerLink="/autores">
             <ion-icon slot="start" name="people-outline"></ion-icon>
             <ion-label>Authors</ion-label>
+            <ion-icon slot="end" name="chevron-forward-outline" class="seta-browse"></ion-icon>
           </ion-item>
 
-          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Romance' }">
-            <ion-icon slot="start" name="heart-outline"></ion-icon>
-            <ion-label>Romance</ion-label>
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ browse: 'series' }">
+            <ion-icon slot="start" name="albums-outline"></ion-icon>
+            <ion-label>Series</ion-label>
+            <ion-icon slot="end" name="chevron-forward-outline" class="seta-browse"></ion-icon>
           </ion-item>
 
-          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Action' }">
-            <ion-icon slot="start" name="flame-outline"></ion-icon>
-            <ion-label>Action</ion-label>
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ browse: 'tags' }">
+            <ion-icon slot="start" name="pricetag-outline"></ion-icon>
+            <ion-label>Tags</ion-label>
+            <ion-icon slot="end" name="chevron-forward-outline" class="seta-browse"></ion-icon>
           </ion-item>
 
-          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ categoria: 'Classics' }">
-            <ion-icon slot="start" name="book-outline"></ion-icon>
-            <ion-label>Classics</ion-label>
+          <ion-item button [routerLink]="['/tabs/library']" [queryParams]="{ browse: 'formats' }">
+            <ion-icon slot="start" name="document-text-outline"></ion-icon>
+            <ion-label>Formats</ion-label>
+            <ion-icon slot="end" name="chevron-forward-outline" class="seta-browse"></ion-icon>
           </ion-item>
 
           <ion-item button routerLink="/tabs/library" lines="none">
-            <ion-icon slot="start" name="library-outline"></ion-icon>
+            <ion-icon slot="start" name="list-outline"></ion-icon>
             <ion-label>All Books</ion-label>
+            <ion-icon slot="end" name="chevron-forward-outline" class="seta-browse"></ion-icon>
           </ion-item>
         </ion-list>
       </div>

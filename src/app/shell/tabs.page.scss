@@ -1,11 +1,12 @@
 .livrify-tab-bar {
   margin: 0 auto max(0.75rem, env(safe-area-inset-bottom));
-  inline-size: min(92%, 22rem);
+  inline-size: min(92%, 19rem);
+  block-size: 62px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--livrify-borda) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--livrify-texto) 75%, transparent);
   --background: var(--livrify-superficie);
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
-  padding: 4px;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.14);
+  padding: 4px 10px;
   overflow: hidden;
 }
 
@@ -13,8 +14,30 @@ ion-tab-button {
   --color: var(--livrify-texto-suave);
   --color-selected: var(--livrify-tab-ativo-texto);
   border-radius: 999px;
+  font-family: 'Galada', cursive;
+  font-size: 0.85rem;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+
+  ion-icon {
+    padding: 4px 14px;
+    border-radius: 999px;
+    transition: background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s ease;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
 }
 
-ion-tab-button.tab-selected {
+ion-tab-button.tab-selected ion-icon {
   background: var(--livrify-tab-ativo-fundo);
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ion-tab-button,
+  ion-tab-button ion-icon {
+    transition: background-color 0.15s ease;
+    transform: none !important;
+  }
 }

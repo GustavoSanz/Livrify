@@ -55,10 +55,16 @@ export class LibraryPage {
 
   readonly q = input<string>();
   readonly categoria = input<string>();
+  readonly browse = input<string>();
 
-  readonly categorias: CategoriaLivro[] = ['All', 'Romance', 'Action', 'Classics'];
+  readonly categorias: CategoriaLivro[] = ['All', 'Romance', 'Action', 'Contemporâneo', 'Classics'];
   readonly categoriaAtiva = signal<CategoriaLivro>('All');
+  readonly modoPesquisaOnline = signal<'todos' | 'contemporaneos' | 'completos'>('contemporaneos');
+  readonly filtroTag = signal('');
+  readonly filtroSerie = signal('');
+  readonly filtroFormato = signal('');
   readonly pesquisa = signal('');
+  readonly aImportarFicheiro = signal(false);
 
   readonly resultadosApi = signal<ResultadoApiLivro[]>([]);
   readonly aPesquisarApi = signal(false);
@@ -67,18 +73,26 @@ export class LibraryPage {
   readonly aRecomendar = signal(false);
 
   readonly paraTi = this.livrosService.paraTi;
+  readonly tagsUnicas = this.livrosService.tagsUnicas;
+  readonly seriesUnicas = this.livrosService.seriesUnicas;
 
   readonly livrosFiltrados = computed(() => {
     const cat = this.categoriaAtiva();
+    const tag = this.filtroTag();
+    const serie = this.filtroSerie();
+    const formato = this.filtroFormato();
     const termo = this.pesquisa().trim().toLowerCase();
 
     return this.livrosService.livros().filter((livro) => {
       const bateCategoria = cat === 'All' || livro.categoria === cat;
+      const bateTag = !tag || (livro.tags ?? [livro.categoria]).includes(tag);
+      const bateSerie = !serie || livro.serie === serie;
+      const bateFormato = !formato || livro.formato.toUpperCase() === formato.toUpperCase();
       const batePesquisa =
         !termo ||
         livro.titulo.toLowerCase().includes(termo) ||
         livro.autor.toLowerCase().includes(termo);
-      return bateCategoria && batePesquisa;
+      return bateCategoria && bateTag && bateSerie && bateFormato && batePesquisa;
     });
   });
 
@@ -92,6 +106,7 @@ export class LibraryPage {
       cloudDownloadOutline,
       sparklesOutline,
       eyeOutline,
+      documentAttachOutline: addCircleOutline,
     });
   }
 
@@ -113,6 +128,34 @@ export class LibraryPage {
     this.categoriaAtiva.set(cat);
   }
 
+  limparFiltros(): void {
+    this.categoriaAtiva.set('All');
+    this.filtroTag.set('');
+    this.filtroSerie.set('');
+    this.filtroFormato.set('');
+    this.pesquisa.set('');
+  }
+
+  async aoSelecionarFicheiro(evento: Event): Promise<void> {
+    const inputEl = evento.target as HTMLInputElement;
+    const ficheiro = inputEl.files?.[0];
+    inputEl.value = '';
+    if (!ficheiro) return;
+
+    this.aImportarFicheiro.set(true);
+    try {
+      const livro = await this.livrosService.importarFicheiroLocal(ficheiro);
+      await this.feedback.sucesso(`"${livro.titulo}" importado na íntegra (${livro.capitulos.length} capítulos)!`);
+      await this.router.navigate(['/livro', livro.id]);
+    } catch (e) {
+      await this.feedback.erro(
+        e instanceof Error ? e.message : 'Não foi possível importar este ficheiro.',
+      );
+    } finally {
+      this.aImportarFicheiro.set(false);
+    }
+  }
+
   async pesquisarNaApi(): Promise<void> {
     const termo = this.pesquisa().trim();
     if (!termo) {
@@ -123,7 +166,10 @@ export class LibraryPage {
     this.aPesquisarApi.set(true);
     this.erroApi.set('');
     try {
-      const resultados = await this.livrosService.pesquisarOpenLibrary(termo);
+      const resultados = await this.livrosService.pesquisarOpenLibrary(
+        termo,
+        this.modoPesquisaOnline(),
+      );
       this.resultadosApi.set(resultados);
       if (resultados.length === 0) {
         this.erroApi.set('Nenhum livro encontrado online para essa pesquisa.');

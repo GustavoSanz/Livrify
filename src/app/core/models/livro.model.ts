@@ -1,4 +1,4 @@
-export type CategoriaLivro = 'All' | 'Romance' | 'Action' | 'Classics';
+export type CategoriaLivro = 'All' | 'Romance' | 'Action' | 'Classics' | 'Contemporâneo';
 
 export interface CapituloLivro {
   numero: number;
@@ -24,8 +24,11 @@ export interface Livro {
   ultimaLeituraEm?: string;
   capitulos: CapituloLivro[];
   textoUrl?: string;
+  linkLeituraExterna?: string;
   livroCompleto?: boolean;
   paraTi?: boolean;
+  tags?: string[];
+  serie?: string;
 }
 
 export interface AutorResumo {
@@ -42,6 +45,7 @@ export interface ResultadoApiLivro {
   capaUrl: string;
   categoria: Exclude<CategoriaLivro, 'All'>;
   textoUrl?: string;
+  linkLeituraExterna?: string;
   livroCompleto?: boolean;
   primeiraFrase?: string;
   totalPaginas?: number;
