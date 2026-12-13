@@ -8,7 +8,7 @@
   max-inline-size: 30rem;
   margin-inline: auto;
   min-block-size: 100dvh;
-  padding: max(1rem, env(safe-area-inset-top)) 1.35rem max(7.5rem, calc(env(safe-area-inset-bottom) + 6rem));
+  padding: max(1rem, var(--livrify-topo-seguro)) 1.35rem max(7.5rem, calc(var(--livrify-fundo-seguro) + 6rem));
 }
 
 .leitor-cabecalho-figma {
@@ -30,7 +30,7 @@
 
 .pilula-flutuante-topo {
   position: fixed;
-  inset-block-start: max(0.9rem, env(safe-area-inset-top));
+  inset-block-start: max(0.9rem, var(--livrify-topo-seguro));
   inset-inline-end: 0.9rem;
   z-index: 20;
   display: flex;
@@ -44,7 +44,7 @@
 
 .pilula-flutuante-dir {
   position: fixed;
-  inset-block-end: max(1.1rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+  inset-block-end: max(1.1rem, calc(var(--livrify-fundo-seguro) + 0.75rem));
   inset-inline-end: 0.9rem;
   z-index: 20;
   display: flex;

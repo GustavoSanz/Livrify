@@ -1,5 +1,5 @@
 // Servidor API + Proxy da Livrify (PostgreSQL via pgAdmin, livros completos e Gemini TTS).
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -595,6 +595,200 @@ async function obterTextoInternetArchive(iaId) {
     throw new Error(`Archive download devolveu ${dlRes.status}`);
   }
   return limparTextoLivro(await dlRes.text());
+}
+
+const PDF_ALLOWLIST_INICIAL = [
+  'https://henriquedias.com/downloads/aprenda_a_programar.pdf',
+  'https://do1.dr-chuck.com/pythonlearn/PT_br/pythonlearn.pdf',
+  'https://www.ime.usp.br/~jef/apostila.pdf',
+  'https://dicasdeprogramacao.com.br/download/ebook-logica-de-programacao-para-iniciantes.pdf',
+];
+
+const cacheCatalogoGithub = {
+  expiraEm: 0,
+  itens: [],
+  urlsPermitidos: new Set(PDF_ALLOWLIST_INICIAL),
+};
+
+function ehUrlPublicaSegura(urlTexto) {
+  try {
+    const parsed = new URL(urlTexto);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const h = parsed.hostname.toLowerCase();
+    if (
+      h === 'localhost' ||
+      h === '::1' ||
+      h.startsWith('127.') ||
+      h.startsWith('10.') ||
+      h.startsWith('192.168.') ||
+      h.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizarUrlGithubParaRaw(url) {
+  const m = url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i);
+  if (m) {
+    return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}`;
+  }
+  return url;
+}
+
+async function obterCatalogoGitHub(query = '') {
+  const agora = Date.now();
+  if (agora > cacheCatalogoGithub.expiraEm || cacheCatalogoGithub.itens.length === 0) {
+    const fontes = [
+      {
+        idioma: 'PT-PT',
+        url: 'https://raw.githubusercontent.com/EbookFoundation/free-programming-books/main/books/free-programming-books-pt_PT.md',
+      },
+      {
+        idioma: 'PT-BR',
+        url: 'https://raw.githubusercontent.com/EbookFoundation/free-programming-books/main/books/free-programming-books-pt_BR.md',
+      },
+      {
+        idioma: 'EN',
+        url: 'https://raw.githubusercontent.com/EbookFoundation/free-programming-books/main/books/free-programming-books-subjects.md',
+      },
+    ];
+
+    const carregados = [];
+    const vistos = new Set();
+
+    await Promise.allSettled(
+      fontes.map(async ({ idioma, url }) => {
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'Livrify/1.4' },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!res.ok) return;
+        const md = await res.text();
+        let secao = idioma;
+
+        for (const linha of md.split(/\r?\n/)) {
+          const h = linha.match(/^#{2,4}\s+(.+)$/);
+          if (h) {
+            secao = h[1].replace(/\[[^\]]*\]/g, '').trim();
+            continue;
+          }
+          const m = linha.match(/^\*\s+\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)(?:\s*-\s*(.+))?/);
+          if (!m) continue;
+          const titulo = m[1].trim();
+          const urlOrig = m[2].trim();
+          const meta = (m[3] || '').trim();
+          const extMatch = urlOrig.match(/\.(pdf|epub|txt)(?:$|\?)/i);
+          if (!extMatch) continue;
+          const ext = extMatch[1].toLowerCase();
+          const rawUrl = normalizarUrlGithubParaRaw(urlOrig);
+          if (!ehUrlPublicaSegura(rawUrl)) continue;
+          const chave = rawUrl.toLowerCase();
+          if (vistos.has(chave)) continue;
+          vistos.add(chave);
+
+          cacheCatalogoGithub.urlsPermitidos.add(rawUrl);
+          const capa = /python/i.test(titulo)
+            ? 'assets/images/capa-python.svg'
+            : /banco|sql|database|dados/i.test(titulo)
+              ? 'assets/images/capa-bd.svg'
+              : 'assets/images/capa-programacao.svg';
+
+          carregados.push({
+            chaveApi: `gh-${crypto.createHash('sha1').update(rawUrl).digest('hex').slice(0, 12)}`,
+            titulo,
+            autor: meta ? `${meta.slice(0, 48)} (${idioma})` : `${secao} • GitHub (${idioma})`,
+            anoPublicado: 'Open GitHub',
+            capaUrl: capa,
+            categoria: 'Contemporâneo',
+            textoUrl: ext === 'pdf' ? `pdf://${rawUrl}` : rawUrl,
+            livroCompleto: true,
+            primeiraFrase: `Livro aberto (${ext.toUpperCase()}) da coleção GitHub Free Books — secção ${secao}.`,
+          });
+        }
+      }),
+    );
+
+    if (carregados.length > 0) {
+      cacheCatalogoGithub.itens = carregados;
+      cacheCatalogoGithub.expiraEm = agora + 60 * 60 * 1000;
+    }
+  }
+
+  const termos = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  if (termos.length === 0) {
+    return cacheCatalogoGithub.itens.slice(0, 10);
+  }
+
+  return cacheCatalogoGithub.itens
+    .filter((item) => {
+      const alvo = `${item.titulo} ${item.autor} ${item.primeiraFrase || ''}`.toLowerCase();
+      return termos.every((t) => alvo.includes(t));
+    })
+    .slice(0, 10);
+}
+
+async function extrairTextoPdfRemoto(pdfUrl) {
+  const urlLimpa = String(pdfUrl || '').trim();
+  if (!ehUrlPublicaSegura(urlLimpa)) {
+    throw new Error('URL do PDF inválido ou bloqueado.');
+  }
+  await obterCatalogoGitHub().catch(() => []);
+  if (!cacheCatalogoGithub.urlsPermitidos.has(urlLimpa) && !/\.pdf(?:$|\?)/i.test(urlLimpa)) {
+    throw new Error('Fonte de PDF não autorizada.');
+  }
+
+  const dl = await fetch(urlLimpa, {
+    headers: { 'User-Agent': 'Mozilla/5.0 Livrify/1.4' },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!dl.ok) {
+    throw new Error(`PDF devolveu ${dl.status}`);
+  }
+  const buf = Buffer.from(await dl.arrayBuffer());
+  if (buf.byteLength < 256 || buf.byteLength > 20 * 1024 * 1024) {
+    throw new Error('Tamanho do PDF fora dos limites suportados (máx. 20 MB).');
+  }
+
+  const tmpPdf = path.join(os.tmpdir(), `livrify-pdf-${crypto.randomUUID()}.pdf`);
+  fs.writeFileSync(tmpPdf, buf);
+  const pythonExe = process.env.PYTHON_EXE?.trim() || 'python';
+
+  try {
+    const texto = await new Promise((resolve, reject) => {
+      execFile(
+        pythonExe,
+        [
+          '-c',
+          'import sys, pypdf; r = pypdf.PdfReader(sys.argv[1]); print("\\n\\n".join((p.extract_text() or "").strip() for p in r.pages[:160]))',
+          tmpPdf,
+        ],
+        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 40000, windowsHide: true },
+        (err, stdout, stderr) => {
+          if (err) {
+            reject(new Error((stderr || err.message || 'Erro ao ler PDF').trim()));
+            return;
+          }
+          resolve(stdout || '');
+        },
+      );
+    });
+    const limpo = texto.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (limpo.length < 200) {
+      throw new Error('PDF sem camada de texto legível.');
+    }
+    return limpo;
+  } finally {
+    fs.rmSync(tmpPdf, { force: true });
+  }
 }
 
 const PIPER_VOICE_MAP = {
@@ -1494,6 +1688,22 @@ const servidor = http.createServer(async (req, res) => {
       cabecalhosCors(res);
       res.writeHead(200);
       res.end(dados);
+      return;
+    }
+
+    if (rota === '/github-livros' && req.method === 'GET') {
+      const q = (urlPedido.searchParams.get('q') || '').trim();
+      const resultados = await obterCatalogoGitHub(q);
+      responderJson(res, 200, { results: resultados });
+      return;
+    }
+
+    if (rota === '/pdf-texto' && req.method === 'GET') {
+      const destino = urlPedido.searchParams.get('url') || '';
+      const texto = await extrairTextoPdfRemoto(destino);
+      cabecalhosCors(res, 'text/plain; charset=utf-8');
+      res.writeHead(200);
+      res.end(texto);
       return;
     }
 

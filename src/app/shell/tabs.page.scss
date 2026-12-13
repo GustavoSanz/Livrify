@@ -1,5 +1,5 @@
 .livrify-tab-bar {
-  margin: 0 auto max(0.75rem, env(safe-area-inset-bottom));
+  margin: 0 auto max(0.75rem, var(--livrify-fundo-seguro));
   inline-size: min(92%, 19rem);
   block-size: 62px;
   border-radius: 999px;

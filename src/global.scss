@@ -27,6 +27,11 @@ ion-app {
   color: var(--livrify-texto);
 }
 
+html.plt-android {
+  --livrify-safe-top: 28px;
+  --livrify-safe-bottom: 16px;
+}
+
 /* ============================================================================
  * Estilos partilhados da Livrify
  * ========================================================================== */
