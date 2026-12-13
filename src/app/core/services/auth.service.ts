@@ -36,6 +36,26 @@ interface RespostaAuth {
   };
 }
 
+interface RespostaGoogleAuth {
+  token?: string;
+  contaCriada?: boolean;
+  precisaRegisto?: boolean;
+  emailGoogle?: string;
+  nomeGoogle?: string;
+  registoToken?: string;
+  utilizador?: RespostaAuth['utilizador'];
+}
+
+interface ResultadoOAuthUrl {
+  token?: string;
+  precisaRegisto?: boolean;
+  registoToken?: string;
+  emailGoogle?: string;
+  nomeGoogle?: string;
+}
+
+export type ResultadoGoogleAuth = { status: 'autenticado' | 'criada' | 'cancelado' };
+
 /**
  * Gere autenticação no servidor PostgreSQL (pgAdmin via API Node) com fallback
  * local para a conta demo e uso offline.
@@ -163,35 +183,31 @@ export class AuthService {
     await this.abrirSessaoLocal(encontrado);
   }
 
-  async entrarComGoogle(): Promise<void> {
+  async entrarComGoogle(
+    confirmarCriacao?: (dados: { email: string; nome: string }) => Promise<boolean>,
+  ): Promise<ResultadoGoogleAuth> {
     await this.api.verificarEstado();
 
     if (Capacitor.isNativePlatform()) {
+      let idToken = '';
       try {
         const { clientId } = await this.api.pedido<{ clientId: string }>('/api/auth/google/config');
         const cred = await GoogleAuthLivrify.entrar({ clientId });
-        const res = await this.api.pedido<RespostaAuth>('/api/auth/google/token', {
-          metodo: 'POST',
-          corpo: { idToken: cred.idToken },
-        });
-        if (res.token) {
-          await this.api.guardarToken(res.token);
-        }
-        await this.storage.remover(CHAVE_SESSAO);
-        this.utilizadorSignal.set({
-          id: res.utilizador.id,
-          nome: res.utilizador.nome,
-          email: res.utilizador.email,
-          password: '',
-        });
-        this.modoServidorSignal.set(true);
-        return;
+        idToken = cred.idToken;
       } catch (erro) {
         const msg = erro instanceof Error ? erro.message : '';
         if (msg.includes('CANCELADO')) {
           throw new Error('Autenticação Google cancelada.');
         }
         // Se Credential Manager não estiver disponível no dispositivo, cai para o fluxo Browser abaixo
+      }
+
+      if (idToken) {
+        const res = await this.api.pedido<RespostaGoogleAuth>('/api/auth/google/token', {
+          metodo: 'POST',
+          corpo: { idToken },
+        });
+        return this.processarRespostaGoogle(res, confirmarCriacao);
       }
     }
 
@@ -201,12 +217,66 @@ export class AuthService {
       `/api/auth/google/iniciar?origem=${origem}&callbackBase=${callbackBase}`,
     );
 
-    const token = Capacitor.isNativePlatform()
+    const oauth = Capacitor.isNativePlatform()
       ? await this.aguardarGoogleAndroid(url)
       : await this.aguardarGoogleWeb(url);
 
-    await this.api.guardarToken(token);
+    if (oauth.precisaRegisto && oauth.registoToken) {
+      return this.processarRespostaGoogle(
+        {
+          precisaRegisto: true,
+          registoToken: oauth.registoToken,
+          emailGoogle: oauth.emailGoogle,
+          nomeGoogle: oauth.nomeGoogle,
+        },
+        confirmarCriacao,
+      );
+    }
+
+    if (!oauth.token) {
+      throw new Error('Autenticação Google cancelada.');
+    }
+
+    await this.api.guardarToken(oauth.token);
     const res = await this.api.pedido<RespostaAuth>('/api/auth/sessao');
+    await this.finalizarSessaoServidor(res);
+    return { status: 'autenticado' };
+  }
+
+  private async processarRespostaGoogle(
+    res: RespostaGoogleAuth,
+    confirmarCriacao?: (dados: { email: string; nome: string }) => Promise<boolean>,
+  ): Promise<ResultadoGoogleAuth> {
+    if (res.precisaRegisto && res.registoToken) {
+      const aceitou = confirmarCriacao
+        ? await confirmarCriacao({
+            email: res.emailGoogle ?? '',
+            nome: res.nomeGoogle ?? '',
+          })
+        : false;
+      if (!aceitou) {
+        return { status: 'cancelado' };
+      }
+
+      const criada = await this.api.pedido<RespostaGoogleAuth>('/api/auth/google/confirmar-registo', {
+        metodo: 'POST',
+        corpo: { registoToken: res.registoToken },
+      });
+      await this.finalizarSessaoServidor(criada);
+      return { status: 'criada' };
+    }
+
+    await this.finalizarSessaoServidor(res);
+    return { status: res.contaCriada ? 'criada' : 'autenticado' };
+  }
+
+  private async finalizarSessaoServidor(res: RespostaGoogleAuth): Promise<void> {
+    if (!res.utilizador) {
+      throw new Error('Resposta de autenticação inválida.');
+    }
+    if (res.token) {
+      await this.api.guardarToken(res.token);
+    }
     await this.storage.remover(CHAVE_SESSAO);
     this.utilizadorSignal.set({
       id: res.utilizador.id,
@@ -257,7 +327,7 @@ export class AuthService {
     this.utilizadorSignal.set(utilizador);
   }
 
-  private aguardarGoogleAndroid(url: string): Promise<string> {
+  private aguardarGoogleAndroid(url: string): Promise<ResultadoOAuthUrl> {
     return new Promise((resolve, reject) => {
       let concluido = false;
       const limpar = async () => {
@@ -277,12 +347,27 @@ export class AuthService {
 
         try {
           const parsed = new URL(event.url);
+          if (parsed.searchParams.get('precisaRegisto') === '1') {
+            const registoToken = parsed.searchParams.get('registoToken') ?? '';
+            if (!registoToken) {
+              reject(new Error('Autenticação Google cancelada.'));
+              return;
+            }
+            resolve({
+              precisaRegisto: true,
+              registoToken,
+              emailGoogle: parsed.searchParams.get('email') ?? undefined,
+              nomeGoogle: parsed.searchParams.get('nome') ?? undefined,
+            });
+            return;
+          }
+
           const token = parsed.searchParams.get('token');
           if (!token) {
             reject(new Error('Autenticação Google cancelada.'));
             return;
           }
-          resolve(token);
+          resolve({ token });
         } catch {
           reject(new Error('Resposta inválida do Google OAuth.'));
         }
@@ -306,7 +391,7 @@ export class AuthService {
     });
   }
 
-  private aguardarGoogleWeb(url: string): Promise<string> {
+  private aguardarGoogleWeb(url: string): Promise<ResultadoOAuthUrl> {
     return new Promise((resolve, reject) => {
       const popup = window.open(url, 'livrify-google-oauth', 'width=520,height=640');
       if (!popup) {
@@ -317,11 +402,34 @@ export class AuthService {
       let concluido = false;
       const onMessage = (event: MessageEvent) => {
         if (concluido) return;
-        const dados = event.data as { tipo?: string; token?: string } | null;
-        if (dados?.tipo === 'livrify-google-auth' && typeof dados.token === 'string') {
+        const dados = event.data as
+          | {
+              tipo?: string;
+              token?: string;
+              precisaRegisto?: boolean;
+              registoToken?: string;
+              emailGoogle?: string;
+              nomeGoogle?: string;
+            }
+          | null;
+        if (dados?.tipo !== 'livrify-google-auth') {
+          return;
+        }
+        if (dados.precisaRegisto && typeof dados.registoToken === 'string') {
           concluido = true;
           limpar();
-          resolve(dados.token);
+          resolve({
+            precisaRegisto: true,
+            registoToken: dados.registoToken,
+            emailGoogle: dados.emailGoogle,
+            nomeGoogle: dados.nomeGoogle,
+          });
+          return;
+        }
+        if (typeof dados.token === 'string') {
+          concluido = true;
+          limpar();
+          resolve({ token: dados.token });
         }
       };
 

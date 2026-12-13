@@ -4,22 +4,48 @@
     (touchstart)="aoIniciarToque($event)"
     (touchend)="aoTerminarToque($event)"
   >
-    <img [src]="slideAtual().imagem" [alt]="slideAtual().alt" class="onboarding-bg" />
+    <div class="onboarding-bg-camadas" aria-hidden="true">
+      @for (item of slides; track item.imagem) {
+        <img
+          [src]="item.imagem"
+          [alt]="indice() === $index ? item.alt : ''"
+          class="onboarding-bg"
+          [class.ativo]="indice() === $index"
+          decoding="async"
+        />
+      }
+    </div>
     <div class="onboarding-gradiente" aria-hidden="true"></div>
 
     <header class="onboarding-topo">
       <span class="onboarding-pilula-marca">livrify</span>
-      @if (indice() < slides.length - 1) {
-        <button type="button" class="onboarding-saltar" (click)="concluir()">Saltar</button>
-      }
+      <button
+        type="button"
+        class="onboarding-saltar"
+        [class.oculto]="indice() >= slides.length - 1"
+        [attr.tabindex]="indice() >= slides.length - 1 ? -1 : null"
+        [attr.aria-hidden]="indice() >= slides.length - 1 ? 'true' : null"
+        (click)="concluir()"
+      >
+        Saltar
+      </button>
     </header>
 
     <section class="onboarding-rodape">
-      <h1 class="onboarding-titulo">
-        {{ slideAtual().tituloLinha1 }}<br />{{ slideAtual().tituloLinha2 }}
-      </h1>
-
-      <p class="onboarding-descricao">{{ slideAtual().descricao }}</p>
+      <div class="onboarding-texto-pilha">
+        @for (item of slides; track item.imagem) {
+          <div
+            class="onboarding-slide-texto"
+            [class.ativo]="indice() === $index"
+            [attr.aria-hidden]="indice() !== $index ? 'true' : null"
+          >
+            <h1 class="onboarding-titulo">
+              {{ item.tituloLinha1 }}<br />{{ item.tituloLinha2 }}
+            </h1>
+            <p class="onboarding-descricao">{{ item.descricao }}</p>
+          </div>
+        }
+      </div>
 
       <div class="onboarding-indicadores" role="tablist" aria-label="Passos de introdução">
         @for (item of slides; track $index) {

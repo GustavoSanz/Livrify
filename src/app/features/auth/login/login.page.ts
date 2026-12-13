@@ -86,8 +86,22 @@ export class LoginPage {
   async entrarComGoogle(): Promise<void> {
     this.aEntrarGoogle.set(true);
     try {
-      await this.auth.entrarComGoogle();
-      await this.feedback.sucesso('Sessão iniciada com Google!');
+      const resultado = await this.auth.entrarComGoogle(({ email }) =>
+        this.feedback.confirmar(
+          `A conta Google ${email || 'selecionada'} ainda não tem registo na Livrify. Queres criar uma nova conta agora?`,
+          'Criar conta',
+          'Conta não encontrada',
+        ),
+      );
+      if (resultado.status === 'cancelado') {
+        return;
+      }
+
+      await this.feedback.sucesso(
+        resultado.status === 'criada'
+          ? 'Conta criada e sessão iniciada com Google!'
+          : 'Sessão iniciada com Google!',
+      );
       await this.router.navigateByUrl('/tabs', { replaceUrl: true });
     } catch (e) {
       await this.feedback.erro(

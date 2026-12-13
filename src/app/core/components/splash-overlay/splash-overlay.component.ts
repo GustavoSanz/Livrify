@@ -42,9 +42,15 @@ export class SplashOverlayComponent implements OnInit, OnDestroy {
     this.limparTemporizadores();
     this.aSair.set(true);
 
+    const reduzMovimento =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const duracaoFadeMs = reduzMovimento ? 180 : 600;
+
     this.temporizadorFim = setTimeout(() => {
       this.concluido.emit();
-    }, 380);
+    }, duracaoFadeMs);
   }
 
   private limparTemporizadores(): void {

@@ -29,10 +29,14 @@ export class FeedbackService {
     await alerta.present();
   }
 
-  /** Pergunta «tens a certeza?» antes de uma ação difícil de desfazer. Devolve true se o utilizador confirmar. */
-  async confirmar(mensagem: string, textoConfirmar = 'Confirmar'): Promise<boolean> {
+  /** Pergunta ao utilizador antes de uma ação importante. Devolve true se confirmar. */
+  async confirmar(
+    mensagem: string,
+    textoConfirmar = 'Confirmar',
+    titulo = 'Tens a certeza?',
+  ): Promise<boolean> {
     const alerta = await this.alertController.create({
-      header: 'Tens a certeza?',
+      header: titulo,
       message: mensagem,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
