@@ -19,6 +19,7 @@ export interface Livro {
   capaUrl: string;
   totalPaginas: number;
   paginaAtual: number;
+  ultimoCapitulo?: number;
   descarregado: boolean;
   adicionadoEm: string;
   ultimaLeituraEm?: string;

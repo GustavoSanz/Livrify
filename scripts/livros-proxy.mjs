@@ -792,6 +792,8 @@ async function extrairTextoPdfRemoto(pdfUrl) {
 }
 
 const PIPER_VOICE_MAP = {
+  Tugao: 'pt_PT-tugao-medium',
+  Faber: 'pt_BR-faber-medium',
   Heart: 'en_US-lessac-medium',
   Sulafat: 'en_US-lessac-medium',
   Bella: 'en_US-amy-medium',
@@ -825,6 +827,14 @@ function obterEstadoPiper() {
 }
 
 function escolherModeloPiper(vozId, idioma) {
+  const modeloSolicitado = PIPER_VOICE_MAP[String(vozId || '')];
+  if (modeloSolicitado) {
+    const caminhoDireto = path.join(PIPER_VOICES_DIR, `${modeloSolicitado}.onnx`);
+    if (modeloSolicitado.startsWith('pt_') && fs.existsSync(caminhoDireto)) {
+      return caminhoDireto;
+    }
+  }
+
   const lang = String(idioma || '').toLowerCase();
   if (lang.startsWith('pt')) {
     const ptPt = path.join(PIPER_VOICES_DIR, 'pt_PT-tugao-medium.onnx');
@@ -832,7 +842,8 @@ function escolherModeloPiper(vozId, idioma) {
     const ptBr = path.join(PIPER_VOICES_DIR, 'pt_BR-faber-medium.onnx');
     if (fs.existsSync(ptBr)) return ptBr;
   }
-  const modeloNome = PIPER_VOICE_MAP[String(vozId || 'Heart')] || 'en_US-lessac-medium';
+
+  const modeloNome = modeloSolicitado || 'en_US-lessac-medium';
   const caminho = path.join(PIPER_VOICES_DIR, `${modeloNome}.onnx`);
   if (fs.existsSync(caminho)) return caminho;
 

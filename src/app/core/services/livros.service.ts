@@ -871,7 +871,12 @@ export class LivrosService {
     }
   }
 
-  async registarLeitura(id: string, paginaAtual: number, minutosExtras = 1): Promise<void> {
+  async registarLeitura(
+    id: string,
+    paginaAtual: number,
+    minutosExtras = 1,
+    ultimoCapitulo?: number,
+  ): Promise<void> {
     await this.carregar();
     const agora = new Date().toISOString();
     const atualizados = this.livrosSignal().map((livro) =>
@@ -880,6 +885,9 @@ export class LivrosService {
             ...livro,
             descarregado: true,
             paginaAtual: Math.max(1, Math.min(paginaAtual, livro.totalPaginas)),
+            ...(typeof ultimoCapitulo === 'number'
+              ? { ultimoCapitulo: Math.max(0, Math.min(ultimoCapitulo, Math.max(0, livro.capitulos.length - 1))) }
+              : {}),
             ultimaLeituraEm: agora,
           }
         : livro,
@@ -894,6 +902,37 @@ export class LivrosService {
     if (livroAtualizado) {
       void this.sincronizarLivroCloud(livroAtualizado, novosMinutos);
     }
+  }
+
+  /**
+   * Remove o texto offline pesado de um livro já descarregado mantendo o registo no catálogo.
+   */
+  async libertarOfflineLivro(id: string): Promise<void> {
+    await this.carregar();
+    const base = CATALOGO_INICIAL.find((l) => l.id === id);
+    const atualizados = this.livrosSignal().map((livro) => {
+      if (livro.id !== id) return livro;
+      const capitulosMinimos = base
+        ? base.capitulos
+        : [
+            {
+              numero: 1,
+              titulo: livro.titulo,
+              subtitulo: livro.autor,
+              paragrafos: [
+                'Texto offline removido para libertar espaço. Carrega em Download para voltar a descarregar quando precisares.',
+              ],
+            },
+          ];
+      return {
+        ...livro,
+        descarregado: false,
+        paginaAtual: 1,
+        ultimoCapitulo: 0,
+        capitulos: capitulosMinimos,
+      };
+    });
+    await this.guardarLivros(atualizados);
   }
 
   async importarFicheiroLocal(ficheiro: File): Promise<Livro> {

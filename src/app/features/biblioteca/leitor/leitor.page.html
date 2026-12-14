@@ -320,31 +320,77 @@
             </button>
           </header>
 
-          <span class="listening-secao-rotulo">voice</span>
+          <div class="listening-secao-topo">
+            <span class="listening-secao-rotulo">
+              {{ audiolivro.config().usarVozesNaturais ? 'Voz natural (' + (idiomaCapitulo() === 'pt' ? 'Português' : 'English') + ')' : 'Vozes do telemóvel' }}
+            </span>
+          </div>
 
           <div class="listening-card-vozes">
-            @for (voz of vozesListening; track voz.id) {
-              <div
-                class="listening-voz-linha"
-                [class.ativa]="audiolivro.config().vozNarrador === voz.id"
-                (click)="selecionarVozNarrador(voz.id)"
-              >
-                <div class="listening-voz-nome">
-                  <strong>{{ voz.nome }}</strong>
-                  <span>{{ voz.regiao }}</span>
-                  @if (audiolivro.config().vozNarrador === voz.id) {
-                    <ion-icon name="checkmark-outline" class="voz-check" aria-hidden="true"></ion-icon>
-                  }
-                </div>
-                <button
-                  type="button"
-                  class="listening-btn-preview"
-                  (click)="ouvirAmostra(voz.id, $event)"
-                  [attr.aria-label]="'Ouvir amostra de ' + voz.nome"
+            @if (audiolivro.config().usarVozesNaturais) {
+              @for (voz of vozesNaturaisVisiveis(); track voz.id) {
+                <div
+                  class="listening-voz-linha"
+                  [class.ativa]="vozAtivaNome() === voz.nome"
+                  (click)="selecionarVozNarrador(voz.id)"
                 >
-                  <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
-                </button>
-              </div>
+                  <div class="listening-voz-nome">
+                    <strong>{{ voz.nome }}</strong>
+                    <span>{{ voz.regiao }}</span>
+                    @if (vozAtivaNome() === voz.nome) {
+                      <ion-icon name="checkmark-outline" class="voz-check" aria-hidden="true"></ion-icon>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    class="listening-btn-preview"
+                    (click)="ouvirAmostra(voz.id, $event)"
+                    [attr.aria-label]="'Ouvir amostra de ' + voz.nome"
+                  >
+                    <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+                  </button>
+                </div>
+              }
+            } @else {
+              @for (voz of vozesTelemovelVisiveis(); track voz.id) {
+                <div
+                  class="listening-voz-linha"
+                  [class.ativa]="audiolivro.config().vozNativaId === voz.id"
+                  (click)="selecionarVozNarrador(voz.id)"
+                >
+                  <div class="listening-voz-nome">
+                    <strong>{{ voz.name }}</strong>
+                    <span>{{ voz.language }}</span>
+                    @if (audiolivro.config().vozNativaId === voz.id) {
+                      <ion-icon name="checkmark-outline" class="voz-check" aria-hidden="true"></ion-icon>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    class="listening-btn-preview"
+                    (click)="ouvirAmostra(voz.id, $event)"
+                    [attr.aria-label]="'Ouvir amostra de ' + voz.name"
+                  >
+                    <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+                  </button>
+                </div>
+              } @empty {
+                <div class="listening-voz-linha ativa" (click)="selecionarVozNarrador('')">
+                  <div class="listening-voz-nome">
+                    <strong>Voz padrão do telemóvel</strong>
+                    <span>Offline</span>
+                    <ion-icon name="checkmark-outline" class="voz-check" aria-hidden="true"></ion-icon>
+                  </div>
+                  <button
+                    type="button"
+                    class="listening-btn-preview"
+                    (click)="ouvirAmostra('', $event)"
+                    aria-label="Ouvir amostra da voz do telemóvel"
+                  >
+                    <ion-icon name="play-outline" aria-hidden="true"></ion-icon>
+                  </button>
+                </div>
+              }
             }
           </div>
 
@@ -385,17 +431,29 @@
             {{ audiolivro.estado() === 'a_reproduzir' ? 'Pausar narração' : 'Ouvir este capítulo' }}
           </button>
 
-          <button
-            type="button"
-            class="listening-remover-vozes"
-            (click)="alternarVozesNaturais()"
-          >
-            {{
-              audiolivro.config().usarVozesNaturais
-                ? 'Natural voices Piper (' + (audiolivro.tamanhoPiperMb() || 360) + ' mb) · Mudar para offline'
-                : 'Ativar Natural voices Piper (' + (audiolivro.tamanhoPiperMb() || 360) + ' mb)'
-            }}
-          </button>
+          <div class="listening-modo-caixa">
+            <span class="listening-secao-rotulo">Tipo de voz</span>
+            <div class="listening-modo-pills">
+              <button
+                type="button"
+                class="listening-modo-pill"
+                [class.ativa]="audiolivro.config().usarVozesNaturais"
+                (click)="definirModoVoz(true)"
+              >
+                <strong>Voz Natural (HD)</strong>
+                <span>Com internet · Mais expressiva</span>
+              </button>
+              <button
+                type="button"
+                class="listening-modo-pill"
+                [class.ativa]="!audiolivro.config().usarVozesNaturais"
+                (click)="definirModoVoz(false)"
+              >
+                <strong>Voz do Telemóvel</strong>
+                <span>Sem internet · Usa o dispositivo</span>
+              </button>
+            </div>
+          </div>
         </section>
       }
 
