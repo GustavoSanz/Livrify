@@ -181,19 +181,38 @@
   margin-block-end: 1.5rem;
 
   button {
+    position: relative;
+    overflow: hidden;
     border: 0;
     padding: 0;
-    inline-size: 48px;
+    inline-size: clamp(36px, 12vw, 52px);
     block-size: 4px;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.36);
+    background: rgb(255 255 255 / 0.34);
     cursor: pointer;
-    transition: background-color 0.2s ease, transform 0.2s ease;
+    transition: transform 0.2s ease;
 
     &.ativo {
-      background: #ffffff;
-      transform: scaleY(1.15);
+      transform: scaleY(1.2);
     }
+  }
+
+  .indicador-progresso {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: #ffffff;
+    transform-origin: left center;
+    animation: livrifyOnboardingTimer 4.5s linear forwards;
+  }
+}
+
+@keyframes livrifyOnboardingTimer {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 
@@ -215,6 +234,29 @@
   &:active {
     background: #8f7553;
     transform: scale(0.99);
+  }
+}
+
+@media (max-height: 700px) {
+  .onboarding-topo {
+    padding-block-start: max(1.25rem, calc(var(--livrify-topo-seguro) + 0.5rem));
+  }
+
+  .onboarding-titulo {
+    font-size: clamp(1.85rem, 7.5vw, 2.45rem);
+  }
+
+  .onboarding-descricao {
+    margin: 0.6rem 0 0.95rem;
+    font-size: 0.95rem;
+  }
+
+  .onboarding-indicadores {
+    margin-block-end: 1rem;
+  }
+
+  .onboarding-rodape {
+    padding-block-end: max(1.25rem, calc(var(--livrify-fundo-seguro) + 0.9rem));
   }
 }
 

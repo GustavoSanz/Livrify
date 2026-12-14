@@ -487,15 +487,22 @@ export class AudiolivroService {
 
       if (usarPiper) {
         try {
-          this.estadoSignal.set('a_gerar');
+          let timerSpinner: ReturnType<typeof setTimeout> | null = null;
+          if (!this.temAudioPiperEmCache(seg.texto)) {
+            // Evita piscar "loading" quando o verso já está em cache ou responde rápido (< 180ms)
+            timerSpinner = setTimeout(() => {
+              if (token === this.execucaoId && !this.temAudioPiperEmCache(seg.texto)) {
+                this.estadoSignal.set('a_gerar');
+              }
+            }, 180);
+          }
+
           const itemAudio = await this.obterAudioPiper(seg.texto);
+          if (timerSpinner) clearTimeout(timerSpinner);
           if (token !== this.execucaoId) return;
 
-          // Pré-carrega o segmento seguinte enquanto o atual é reproduzido
-          const proximo = this.segmentos[i + 1];
-          if (proximo) {
-            void this.obterAudioPiper(proximo.texto).catch(() => undefined);
-          }
+          // Pré-carrega os próximos 2 versos em fila silenciosa enquanto este é reproduzido
+          this.precarregarProximos(i, 2);
 
           this.motorAtivoSignal.set('piper');
           this.dialogoAtivoSignal.set(false);
@@ -1001,7 +1008,7 @@ export class AudiolivroService {
   }
 
   private guardarNaCache(chave: string, item: ItemAudioCache): void {
-    if (this.cacheAudio.size >= 24) {
+    if (this.cacheAudio.size >= 48) {
       const primeiraChave = this.cacheAudio.keys().next().value;
       if (primeiraChave) {
         const antigo = this.cacheAudio.get(primeiraChave);
@@ -1118,10 +1125,37 @@ export class AudiolivroService {
 
   private detetarIdiomaSimples(texto: string): string {
     const amostra = ` ${texto.toLowerCase()} `;
-    const palavrasPt = [' que ', ' não ', ' uma ', ' para ', ' com ', ' dos ', ' das ', ' está ', ' coração '];
-    const palavrasEn = [' the ', ' and ', ' that ', ' with ', ' was ', ' you ', ' this ', ' from '];
-    const scorePt = palavrasPt.filter((p) => amostra.includes(p)).length;
+    const acentosPt = (texto.match(/[áàâãéêíóôõúç]/gi) ?? []).length;
+    const palavrasPt = [
+      ' que ',
+      ' não ',
+      ' uma ',
+      ' para ',
+      ' com ',
+      ' dos ',
+      ' das ',
+      ' está ',
+      ' coração ',
+      ' são ',
+      ' como ',
+      ' mais ',
+      ' por ',
+      ' em ',
+      ' do ',
+      ' da ',
+      ' os ',
+      ' as ',
+      ' ao ',
+      ' no ',
+      ' na ',
+      ' se ',
+    ];
+    const palavrasEn = [' the ', ' and ', ' that ', ' with ', ' was ', ' you ', ' this ', ' from ', ' his ', ' her '];
+    const scorePt = palavrasPt.filter((p) => amostra.includes(p)).length + acentosPt * 2;
     const scoreEn = palavrasEn.filter((p) => amostra.includes(p)).length;
+    if (acentosPt >= 1 && scoreEn === 0) {
+      return 'pt-PT';
+    }
     return scoreEn > scorePt ? 'en-US' : 'pt-PT';
   }
 
@@ -1148,14 +1182,42 @@ export class AudiolivroService {
     return candidatas[0]?.id ?? null;
   }
 
-  private obterAudioPiper(texto: string): Promise<ItemAudioCache> {
+  private construirChavePiper(texto: string): {
+    chave: string;
+    vozId: string;
+    idioma: string;
+    velocidade: number;
+  } {
     const cfg = this.configSignal();
     const vozListening = VOZES_LISTENING.find(
       (v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador,
     );
     const vozId = vozListening?.nome ?? cfg.vozNarrador ?? 'Heart';
     const idioma = this.detetarIdiomaSimples(texto);
-    const chave = `piper|${vozId}|${idioma}|${cfg.velocidade}|${texto}`;
+    return {
+      chave: `piper|${vozId}|${idioma}|${cfg.velocidade}|${texto}`,
+      vozId,
+      idioma,
+      velocidade: cfg.velocidade,
+    };
+  }
+
+  private temAudioPiperEmCache(texto: string): boolean {
+    return this.cacheAudio.has(this.construirChavePiper(texto).chave);
+  }
+
+  private precarregarProximos(indiceAtual: number, quantidade: number): void {
+    for (let offset = 1; offset <= quantidade; offset++) {
+      const seg = this.segmentos[indiceAtual + offset];
+      if (!seg) break;
+      if (!this.temAudioPiperEmCache(seg.texto)) {
+        void this.obterAudioPiper(seg.texto).catch(() => undefined);
+      }
+    }
+  }
+
+  private obterAudioPiper(texto: string): Promise<ItemAudioCache> {
+    const { chave, vozId, idioma, velocidade } = this.construirChavePiper(texto);
 
     const emCache = this.cacheAudio.get(chave);
     if (emCache) {
@@ -1167,7 +1229,7 @@ export class AudiolivroService {
       return emCurso;
     }
 
-    const pedido = this.gerarAudioPiper(texto, vozId, idioma, cfg.velocidade)
+    const pedido = this.gerarAudioPiper(texto, vozId, idioma, velocidade)
       .then((item) => {
         this.guardarNaCache(chave, item);
         return item;

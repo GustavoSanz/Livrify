@@ -32,6 +32,16 @@ html.plt-android {
   --livrify-safe-bottom: 16px;
 }
 
+ion-header:not(.cabecalho-fixo):not(.cabecalho-perfil) {
+  padding-block-start: var(--livrify-topo-seguro);
+  background: transparent;
+
+  ion-toolbar {
+    --background: transparent;
+    --color: var(--livrify-texto);
+  }
+}
+
 /* ============================================================================
  * Estilos partilhados da Livrify
  * ========================================================================== */
@@ -320,4 +330,52 @@ ion-toast.livrify-toast-sucesso {
   --background: #f5fcf7;
   --color: #194d2c;
   --border-color: #3a8d57;
+}
+
+/* ============================================================================
+ * Auto-ajuste responsivo para diferentes larguras/alturas de telemóvel
+ * ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.conteudo-estreito {
+  inline-size: 100%;
+  max-inline-size: min(30rem, 100%);
+  margin-inline: auto;
+}
+
+img {
+  max-inline-size: 100%;
+}
+
+@media (max-width: 375px) {
+  html {
+    font-size: 14.5px;
+  }
+
+  .livrify-cartao {
+    padding: 0.8rem;
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 335px) {
+  html {
+    font-size: 13.5px;
+  }
+}
+
+@media (min-width: 430px) {
+  html {
+    font-size: 16px;
+  }
 }

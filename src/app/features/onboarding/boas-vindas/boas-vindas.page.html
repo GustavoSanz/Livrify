@@ -19,16 +19,6 @@
 
     <header class="onboarding-topo">
       <span class="onboarding-pilula-marca">livrify</span>
-      <button
-        type="button"
-        class="onboarding-saltar"
-        [class.oculto]="indice() >= slides.length - 1"
-        [attr.tabindex]="indice() >= slides.length - 1 ? -1 : null"
-        [attr.aria-hidden]="indice() >= slides.length - 1 ? 'true' : null"
-        (click)="concluir()"
-      >
-        Saltar
-      </button>
     </header>
 
     <section class="onboarding-rodape">
@@ -55,11 +45,15 @@
             (click)="selecionarSlide($index)"
             [attr.aria-label]="'Slide ' + ($index + 1)"
             [attr.aria-selected]="indice() === $index"
-          ></button>
+          >
+            @if (indice() === $index) {
+              <span class="indicador-progresso"></span>
+            }
+          </button>
         }
       </div>
 
-      <button type="button" class="onboarding-botao" (click)="avancarOuComecar()">
+      <button type="button" class="onboarding-botao" (click)="concluir()">
         Start reading
       </button>
     </section>

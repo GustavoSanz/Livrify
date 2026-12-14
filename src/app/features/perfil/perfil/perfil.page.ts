@@ -1,6 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import {
   IonBackButton,
   IonButton,
@@ -18,8 +20,13 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  bookOutline,
   checkmarkOutline,
   cloudDownloadOutline,
+  heartOutline,
+  libraryOutline,
+  logoGithub,
+  openOutline,
   serverOutline,
   sparklesOutline,
   syncOutline,
@@ -36,6 +43,7 @@ import { TextbookService } from '../../../core/services/textbook.service';
 @Component({
   selector: 'app-perfil',
   templateUrl: 'perfil.page.html',
+  styleUrl: 'perfil.page.scss',
   imports: [
     FormsModule,
     RouterLink,
@@ -69,6 +77,51 @@ export class PerfilPage {
   readonly urlServidor = signal('');
   readonly aSincronizar = signal(false);
 
+  protected readonly creditos = [
+    {
+      nome: 'GustavoSanz / Livrify',
+      descricao: 'Código-fonte da aplicação Livrify',
+      url: 'https://github.com/GustavoSanz/Livrify',
+      icone: 'logo-github',
+    },
+    {
+      nome: 'GustavoSanz / Stopp-Store',
+      descricao: 'Distribuição APK e atualizações automáticas',
+      url: 'https://github.com/GustavoSanz/Stopp-Store',
+      icone: 'logo-github',
+    },
+    {
+      nome: 'EbookFoundation / free-programming-books',
+      descricao: 'Livros gratuitos abertos de programação (PT/EN)',
+      url: 'https://github.com/EbookFoundation/free-programming-books',
+      icone: 'logo-github',
+    },
+    {
+      nome: 'OHF-Voice / piper1-gpl',
+      descricao: 'Motor neural de síntese de voz (Piper TTS)',
+      url: 'https://github.com/OHF-Voice/piper1-gpl',
+      icone: 'logo-github',
+    },
+    {
+      nome: 'getbookshelves / free-ebooks',
+      descricao: 'Diretório de fontes gratuitas de leitura',
+      url: 'https://github.com/getbookshelves/free-ebooks',
+      icone: 'logo-github',
+    },
+    {
+      nome: 'Project Gutenberg & Gutendex',
+      descricao: 'Livros completos em domínio público',
+      url: 'https://www.gutenberg.org',
+      icone: 'book-outline',
+    },
+    {
+      nome: 'Open Library & Internet Archive',
+      descricao: 'Catálogo e obras Creative Commons',
+      url: 'https://openlibrary.org',
+      icone: 'library-outline',
+    },
+  ];
+
   constructor() {
     addIcons({
       sparklesOutline,
@@ -77,6 +130,11 @@ export class PerfilPage {
       cloudDownloadOutline,
       serverOutline,
       syncOutline,
+      heartOutline,
+      logoGithub,
+      openOutline,
+      bookOutline,
+      libraryOutline,
     });
   }
 
@@ -133,5 +191,13 @@ export class PerfilPage {
   async terminarSessao(): Promise<void> {
     await this.auth.sair();
     await this.router.navigateByUrl('/auth', { replaceUrl: true });
+  }
+
+  async abrirLinkCredito(url: string): Promise<void> {
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url });
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
   }
 }
