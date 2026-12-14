@@ -1,6 +1,7 @@
 @use "./theme/splash";
 @use "./theme/audiolivro";
 @use "./theme/auth-onboarding";
+@use "./theme/textbook-extra";
 
 /* Core CSS required for Ionic components to work properly */
 @import "@ionic/angular/css/core.css";
@@ -377,5 +378,27 @@ img {
 @media (min-width: 430px) {
   html {
     font-size: 16px;
+  }
+}
+
+/* Transição smooth entre separadores Home / Library / TextBook */
+@keyframes livrifyTrocaAba {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+ion-tabs > div.tabs-inner > ion-router-outlet > .ion-page:not(.ion-page-hidden) {
+  animation: livrifyTrocaAba 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ion-tabs > div.tabs-inner > ion-router-outlet > .ion-page:not(.ion-page-hidden) {
+    animation: none;
   }
 }

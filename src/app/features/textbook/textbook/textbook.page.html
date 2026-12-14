@@ -36,6 +36,15 @@
       >
         Estatísticas
       </button>
+      <button
+        type="button"
+        role="tab"
+        [class.ativa]="abaAtiva() === 'espaco'"
+        [attr.aria-selected]="abaAtiva() === 'espaco'"
+        (click)="abaAtiva.set('espaco')"
+      >
+        Espaço
+      </button>
     </nav>
 
     <section class="livrify-cartao resumo-cartao">
@@ -63,28 +72,139 @@
     </section>
 
     @if (abaAtiva() === 'estatisticas') {
-      <section class="livrify-cartao estatisticas-lista">
-        <h2 class="livrify-titulo">Progresso de leitura</h2>
-        @for (livro of livros(); track livro.id) {
-          <div class="progresso-livro">
-            <div class="progresso-topo">
-              <strong>{{ livro.titulo }}</strong>
-              <span>{{ livro.paginaAtual }} / {{ livro.totalPaginas }} pág.</span>
+      <div class="painel-aba-suave">
+        @if (livroParaContinuar(); as ultimo) {
+          <section class="livrify-cartao continuar-cartao">
+            <div class="continuar-topo">
+              <span class="continuar-etiqueta">Continuar onde paraste</span>
+              <span class="continuar-pagina">Pág. {{ ultimo.paginaAtual }} / {{ ultimo.totalPaginas }}</span>
             </div>
-            <ion-progress-bar
-              [value]="livro.paginaAtual / livro.totalPaginas"
-              color="primary"
-            ></ion-progress-bar>
-          </div>
+            <div class="continuar-corpo">
+              <img [src]="ultimo.capaUrl" [alt]="'Capa de ' + ultimo.titulo" class="capa-mini" />
+              <div class="continuar-info">
+                <strong>{{ ultimo.titulo }}</strong>
+                <span>{{ ultimo.autor }}</span>
+                <ion-progress-bar
+                  [value]="ultimo.paginaAtual / ultimo.totalPaginas"
+                  color="primary"
+                ></ion-progress-bar>
+              </div>
+              <ion-button
+                size="small"
+                shape="round"
+                color="secondary"
+                [routerLink]="['/ler', ultimo.id]"
+                [queryParams]="{ continuar: 1 }"
+              >
+                <ion-icon slot="start" name="play-outline"></ion-icon>
+                Continuar
+              </ion-button>
+            </div>
+          </section>
         }
-      </section>
+
+        <section class="livrify-cartao estatisticas-lista">
+          <h2 class="livrify-titulo">Progresso de leitura</h2>
+          @for (livro of livrosOrdenadosProgresso(); track livro.id) {
+            <a
+              class="progresso-livro-link"
+              [routerLink]="['/ler', livro.id]"
+              [queryParams]="{ continuar: 1 }"
+            >
+              <div class="progresso-topo">
+                <strong>{{ livro.titulo }}</strong>
+                <span class="progresso-dir">
+                  <span>{{ livro.paginaAtual }} / {{ livro.totalPaginas }} pág.</span>
+                  <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+                </span>
+              </div>
+              <ion-progress-bar
+                [value]="livro.paginaAtual / livro.totalPaginas"
+                color="primary"
+              ></ion-progress-bar>
+            </a>
+          }
+        </section>
+      </div>
+    } @else if (abaAtiva() === 'espaco') {
+      @let resumo = resumoArmazenamento();
+      <div class="painel-aba-suave espaco-painel">
+        <section class="livrify-cartao espaco-resumo-cartao">
+          <div class="espaco-topo">
+            <div>
+              <h2 class="livrify-titulo" style="margin: 0;">Armazenamento da App</h2>
+              <p class="espaco-subtitulo">
+                {{ resumo.totalDescarregados }} livro(s) offline · {{ audiolivro.cacheAudioInfo().segmentos }} áudio(s) em cache
+              </p>
+            </div>
+            <strong class="espaco-total-badge">{{ formatarTamanho(resumo.totalBytes) }}</strong>
+          </div>
+
+          <div class="barra-espaco" aria-hidden="true">
+            <span class="seg-livros" [style.width.%]="resumo.pctLivros"></span>
+            <span class="seg-notas" [style.width.%]="resumo.pctNotas"></span>
+            <span class="seg-audio" [style.width.%]="resumo.pctAudio"></span>
+          </div>
+
+          <div class="legenda-espaco">
+            <span><i class="dot livros"></i> Livros ({{ formatarTamanho(resumo.bytesLivros) }})</span>
+            <span><i class="dot notas"></i> TextBook ({{ formatarTamanho(resumo.bytesNotas) }})</span>
+            <span><i class="dot audio"></i> Cache/App ({{ formatarTamanho(resumo.bytesAudioCache + resumo.bytesExtrasApp) }})</span>
+          </div>
+
+          @if (resumo.bytesAudioCache > 0) {
+            <ion-button
+              size="small"
+              fill="outline"
+              shape="round"
+              type="button"
+              style="margin-top: 0.75rem;"
+              (click)="limparCacheAudio()"
+            >
+              Limpar cache de áudio ({{ formatarTamanho(resumo.bytesAudioCache) }})
+            </ion-button>
+          }
+        </section>
+
+        <section class="livrify-cartao">
+          <h2 class="livrify-titulo">Espaço por livro</h2>
+          <div class="espaco-lista-livros">
+            @for (item of resumo.porLivro; track item.livro.id) {
+              <div class="espaco-livro-linha">
+                <img [src]="item.livro.capaUrl" [alt]="'Capa de ' + item.livro.titulo" class="capa-mini" />
+                <div class="espaco-livro-info">
+                  <strong>{{ item.livro.titulo }}</strong>
+                  <span>
+                    {{ formatarTamanho(item.bytesTotal) }} ·
+                    {{ item.livro.descarregado ? 'Texto offline guardado' : 'Apenas prévia' }}
+                  </span>
+                </div>
+                @if (item.livro.descarregado) {
+                  <ion-button
+                    size="small"
+                    fill="outline"
+                    color="danger"
+                    shape="round"
+                    type="button"
+                    (click)="libertarLivro(item.livro)"
+                    aria-label="Libertar texto offline"
+                  >
+                    <ion-icon slot="start" name="cloud-offline-outline"></ion-icon>
+                    Libertar
+                  </ion-button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
     } @else if (itensVisiveis().length === 0) {
-      <div class="livrify-cartao estado-vazio">
+      <div class="livrify-cartao estado-vazio painel-aba-suave">
         <p>Ainda não tens {{ abaAtiva() === 'destaques' ? 'destaques' : 'notas' }} guardados.</p>
         <ion-button routerLink="/textbook/nova" shape="round">Criar primeira anotação</ion-button>
       </div>
     } @else {
-      <div class="lista-notas">
+      <div class="lista-notas painel-aba-suave">
         @for (item of itensVisiveis(); track item.id) {
           <article class="livrify-cartao cartao-nota">
             <div class="nota-cabecalho">

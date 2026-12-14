@@ -78,7 +78,10 @@ export class LeitorPage {
   private selecaoTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly id = input.required<string>();
+  readonly continuar = input<string>();
   readonly livro = computed(() => this.livrosService.obterPorId(this.id()));
+
+  private abriuPorContinuar = false;
 
   readonly mostrarCapa = signal(true);
   readonly indiceCapitulo = signal(0);
@@ -95,7 +98,6 @@ export class LeitorPage {
   readonly mostrarPerguntaIa = signal(false);
   readonly perguntaIaTexto = signal('');
 
-  protected readonly vozesListening = VOZES_LISTENING;
   protected readonly velocidadesListening = VELOCIDADES_LISTENING;
 
   readonly capituloAtual = computed(() => {
@@ -106,6 +108,28 @@ export class LeitorPage {
     return item.capitulos[this.indiceCapitulo()] ?? item.capitulos[0];
   });
 
+  readonly idiomaCapitulo = computed<'pt' | 'en'>(() => {
+    const cap = this.capituloAtual();
+    const item = this.livro();
+    const amostra = `${item?.titulo ?? ''} ${cap?.titulo ?? ''} ${(cap?.paragrafos ?? []).slice(0, 3).join(' ')}`;
+    return this.audiolivro.detectarIdiomaTexto(amostra);
+  });
+
+  readonly vozesNaturaisVisiveis = computed(() => {
+    const lang = this.idiomaCapitulo();
+    const filtradas = VOZES_LISTENING.filter((v) =>
+      lang === 'pt' ? v.idiomaPreferido.startsWith('pt') : !v.idiomaPreferido.startsWith('pt'),
+    );
+    return filtradas.length > 0 ? filtradas : VOZES_LISTENING;
+  });
+
+  readonly vozesTelemovelVisiveis = computed(() => {
+    const lang = this.idiomaCapitulo();
+    const todas = this.audiolivro.vozesNativas();
+    const doIdioma = todas.filter((v) => v.language?.toLowerCase().startsWith(lang));
+    return doIdioma.length > 0 ? doIdioma : todas;
+  });
+
   readonly progressoAudio = computed(() => {
     const total = this.audiolivro.totalSegmentos();
     if (total <= 0) return 0;
@@ -113,8 +137,17 @@ export class LeitorPage {
   });
 
   readonly vozAtivaNome = computed(() => {
-    const id = this.audiolivro.config().vozNarrador;
-    return VOZES_LISTENING.find((v) => v.id === id)?.nome ?? 'Heart';
+    const cfg = this.audiolivro.config();
+    if (!cfg.usarVozesNaturais) {
+      const nativa = this.vozesTelemovelVisiveis().find((v) => v.id === cfg.vozNativaId);
+      if (nativa) {
+        return nativa.name.split(/\s+/)[0].slice(0, 11);
+      }
+      return 'Telemóvel';
+    }
+    const visiveis = this.vozesNaturaisVisiveis();
+    const encontrada = visiveis.find((v) => v.id === cfg.vozNarrador);
+    return (encontrada ?? visiveis[0])?.nome ?? 'Tugão';
   });
 
   readonly rotuloSleepTimer = computed(() => {
@@ -207,21 +240,48 @@ export class LeitorPage {
       this.textbookService.carregar(),
       this.audiolivro.carregarConfig(),
     ]);
+
+    const item = this.livro();
+    if (item && this.continuar() === '1' && !this.abriuPorContinuar) {
+      this.abriuPorContinuar = true;
+      const capGuardado =
+        typeof item.ultimoCapitulo === 'number'
+          ? item.ultimoCapitulo
+          : Math.max(0, Math.floor((item.paginaAtual - 1) / 10));
+      this.indiceCapitulo.set(Math.min(capGuardado, Math.max(0, item.capitulos.length - 1)));
+      this.mostrarCapa.set(false);
+    }
   }
 
   alternarVista(): void {
-    this.mostrarCapa.update((v) => !v);
+    const proximoMostrarCapa = !this.mostrarCapa();
+    this.mostrarCapa.set(proximoMostrarCapa);
+    const item = this.livro();
+    if (!proximoMostrarCapa && item) {
+      void this.livrosService.registarLeitura(
+        item.id,
+        Math.max(item.paginaAtual, this.indiceCapitulo() * 10 + 1),
+        1,
+        this.indiceCapitulo(),
+      );
+    }
   }
 
   async irParaCapitulo(indice: number): Promise<void> {
     const item = this.livro();
     if (!item) return;
     await this.audiolivro.parar();
-    this.indiceCapitulo.set(Math.max(0, Math.min(indice, item.capitulos.length - 1)));
+    const idx = Math.max(0, Math.min(indice, item.capitulos.length - 1));
+    this.indiceCapitulo.set(idx);
     this.fecharPainelFrase();
     this.mostrarCapa.set(false);
     this.mostrarIndiceCapitulos.set(false);
-    await this.livrosService.registarLeitura(item.id, Math.min(item.totalPaginas, indice * 12 + 1), 2);
+    await this.livrosService.registarLeitura(
+      item.id,
+      Math.min(item.totalPaginas, idx * 12 + 1),
+      2,
+      idx,
+    );
   }
 
   async mudarCapitulo(delta: number): Promise<void> {
@@ -347,7 +407,8 @@ export class LeitorPage {
     if (!cap || !item) return;
 
     await this.livrosService.registarLeitura(item.id, item.paginaAtual, 2);
-    const titulo = paragrafoInicial === 0 ? `Capítulo ${cap.numero}. ${cap.titulo}` : '';
+    const prefixoCap = this.idiomaCapitulo() === 'pt' ? `Capítulo ${cap.numero}.` : `Chapter ${cap.numero}.`;
+    const titulo = paragrafoInicial === 0 ? `${prefixoCap} ${cap.titulo}` : '';
 
     try {
       await this.audiolivro.reproduzirCapitulo(titulo, cap.paragrafos, paragrafoInicial);
@@ -389,7 +450,11 @@ export class LeitorPage {
   }
 
   async selecionarVozNarrador(vozId: string): Promise<void> {
-    await this.audiolivro.atualizarConfig({ vozNarrador: vozId });
+    if (this.audiolivro.config().usarVozesNaturais) {
+      await this.audiolivro.atualizarConfig({ vozNarrador: vozId });
+    } else {
+      await this.audiolivro.atualizarConfig({ vozNativaId: vozId });
+    }
     if (this.audiolivro.estado() === 'a_reproduzir') {
       await this.audiolivro.saltarSegmento(0);
     }
@@ -401,12 +466,18 @@ export class LeitorPage {
     await this.alternarAudio(inicio);
   }
 
-  async alternarVozesNaturais(): Promise<void> {
-    const proximo = !this.audiolivro.config().usarVozesNaturais;
-    await this.audiolivro.atualizarConfig({ usarVozesNaturais: proximo });
-    await this.feedback.sucesso(
-      proximo ? 'Vozes naturais Piper ativadas!' : 'Modo de voz offline do dispositivo ativado.',
-    );
+  async definirModoVoz(usarNatural: boolean): Promise<void> {
+    if (this.audiolivro.config().usarVozesNaturais === usarNatural) {
+      return;
+    }
+    const padraoPt = this.idiomaCapitulo() === 'pt' ? 'Tugao' : 'Heart';
+    await this.audiolivro.atualizarConfig({
+      usarVozesNaturais: usarNatural,
+      ...(usarNatural ? { vozNarrador: padraoPt } : {}),
+    });
+    if (this.audiolivro.estado() === 'a_reproduzir') {
+      await this.audiolivro.saltarSegmento(0);
+    }
   }
 
   async ouvirAmostra(vozId?: string, evento?: Event): Promise<void> {

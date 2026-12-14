@@ -29,9 +29,9 @@ export interface VozGeminiOpcao {
 export interface VozListeningOpcao {
   id: string;
   nome: string;
-  regiao: 'American' | 'British';
+  regiao: 'Português (PT)' | 'Português (BR)' | 'American' | 'British';
   geminiVoice: string;
-  idiomaPreferido: 'en-US' | 'en-GB';
+  idiomaPreferido: 'pt-PT' | 'pt-BR' | 'en-US' | 'en-GB';
   genero: 'feminino' | 'masculino';
   pitchHint: number;
 }
@@ -73,10 +73,29 @@ interface TurnoFala {
 
 interface ItemAudioCache {
   blobUrl: string;
+  bytes: number;
   temDialogo: boolean;
 }
 
 export const VOZES_LISTENING: VozListeningOpcao[] = [
+  {
+    id: 'Tugao',
+    nome: 'Tugão',
+    regiao: 'Português (PT)',
+    geminiVoice: 'Tugao',
+    idiomaPreferido: 'pt-PT',
+    genero: 'masculino',
+    pitchHint: 1.0,
+  },
+  {
+    id: 'Faber',
+    nome: 'Faber',
+    regiao: 'Português (BR)',
+    geminiVoice: 'Faber',
+    idiomaPreferido: 'pt-BR',
+    genero: 'masculino',
+    pitchHint: 0.98,
+  },
   {
     id: 'Heart',
     nome: 'Heart',
@@ -234,6 +253,9 @@ export class AudiolivroService {
   private readonly tamanhoPiperMbSignal = signal(0);
   readonly tamanhoPiperMb = this.tamanhoPiperMbSignal.asReadonly();
 
+  private readonly cacheAudioInfoSignal = signal({ segmentos: 0, bytes: 0 });
+  readonly cacheAudioInfo = this.cacheAudioInfoSignal.asReadonly();
+
   private readonly sleepTimerOpcaoSignal = signal<SleepTimerOpcao>(0);
   readonly sleepTimerOpcao = this.sleepTimerOpcaoSignal.asReadonly();
 
@@ -373,15 +395,33 @@ export class AudiolivroService {
   async ouvirAmostra(vozIdOpcional?: string): Promise<void> {
     await this.carregarConfig();
     if (vozIdOpcional) {
-      await this.atualizarConfig({ vozNarrador: vozIdOpcional });
+      if (this.configSignal().usarVozesNaturais) {
+        await this.atualizarConfig({ vozNarrador: vozIdOpcional });
+      } else {
+        await this.atualizarConfig({ vozNativaId: vozIdOpcional });
+      }
     }
     this.pararInterno(false);
 
     const cfg = this.configSignal();
-    const voz = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador);
-    const texto = voz
-      ? `Hi, I am ${voz.nome}. Enjoy reading and listening to your favorite stories in Livrify.`
-      : 'Abriu o livro antigo junto à janela, deixando que cada palavra ganhasse vida e ritmo próprio.';
+    let ehPt = true;
+    let nomeAmostra = 'Livrify';
+
+    if (cfg.usarVozesNaturais) {
+      const voz = VOZES_LISTENING.find((v) => v.id === cfg.vozNarrador || v.nome === cfg.vozNarrador);
+      ehPt = !voz || voz.idiomaPreferido.startsWith('pt');
+      nomeAmostra = voz?.nome ?? 'Tugão';
+    } else {
+      const nativa = this.vozesNativasSignal().find((v) => v.id === cfg.vozNativaId);
+      if (nativa) {
+        ehPt = nativa.language?.toLowerCase().startsWith('pt') ?? true;
+        nomeAmostra = nativa.name || 'Telemóvel';
+      }
+    }
+
+    const texto = ehPt
+      ? `Olá! Sou ${nomeAmostra}. Espero que gostes de ouvir as tuas leituras na Livrify.`
+      : `Hi, I am ${nomeAmostra}. Enjoy reading and listening to your favorite stories in Livrify.`;
 
     this.segmentos = [{ indice: 0, paragrafoIndex: 0, texto }];
     this.totalSegmentosSignal.set(1);
@@ -389,6 +429,18 @@ export class AudiolivroService {
 
     const token = ++this.execucaoId;
     await this.tocarApartirDe(0, token);
+  }
+
+  limparCacheAudio(): void {
+    for (const item of this.cacheAudio.values()) {
+      URL.revokeObjectURL(item.blobUrl);
+    }
+    this.cacheAudio.clear();
+    this.cacheAudioInfoSignal.set({ segmentos: 0, bytes: 0 });
+  }
+
+  detectarIdiomaTexto(texto: string): 'pt' | 'en' {
+    return this.detetarIdiomaSimples(texto).startsWith('pt') ? 'pt' : 'en';
   }
 
   definirSleepTimer(minutos: SleepTimerOpcao): void {
@@ -706,8 +758,12 @@ export class AudiolivroService {
     const synth = window.speechSynthesis;
     const partes = this.dividirTextoLongo(texto, 210);
     const vozes = await this.obterVozesWeb(synth);
+    const cfg = this.configSignal();
     const prefixo = idioma.split('-')[0].toLowerCase();
     const vozCompat =
+      (cfg.vozNativaId
+        ? vozes.find((v) => v.voiceURI === cfg.vozNativaId || v.name === cfg.vozNativaId)
+        : undefined) ??
       vozes.find((v) => v.lang.toLowerCase() === idioma.toLowerCase()) ??
       vozes.find((v) => v.lang.toLowerCase().startsWith(prefixo)) ??
       null;
@@ -879,8 +935,8 @@ export class AudiolivroService {
         };
 
     const { audioBase64, mimeType } = await this.executarChamadaTts(payload);
-    const blobUrl = this.base64ParaBlobUrl(audioBase64, mimeType);
-    return { blobUrl, temDialogo };
+    const { blobUrl, bytes } = this.base64ParaBlobUrl(audioBase64, mimeType);
+    return { blobUrl, bytes, temDialogo };
   }
 
   private async executarChamadaTts(payload: unknown): Promise<{
@@ -997,14 +1053,14 @@ export class AudiolivroService {
     };
   }
 
-  private base64ParaBlobUrl(base64: string, mimeType: string): string {
+  private base64ParaBlobUrl(base64: string, mimeType: string): { blobUrl: string; bytes: number } {
     const binario = atob(base64);
     const bytes = new Uint8Array(binario.length);
     for (let i = 0; i < binario.length; i++) {
       bytes[i] = binario.charCodeAt(i);
     }
     const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
-    return URL.createObjectURL(blob);
+    return { blobUrl: URL.createObjectURL(blob), bytes: bytes.byteLength };
   }
 
   private guardarNaCache(chave: string, item: ItemAudioCache): void {
@@ -1019,6 +1075,11 @@ export class AudiolivroService {
       }
     }
     this.cacheAudio.set(chave, item);
+    let totalBytes = 0;
+    for (const val of this.cacheAudio.values()) {
+      totalBytes += val.bytes;
+    }
+    this.cacheAudioInfoSignal.set({ segmentos: this.cacheAudio.size, bytes: totalBytes });
   }
 
   private dividirEmFalas(texto: string): TurnoFala[] {
@@ -1271,8 +1332,10 @@ export class AudiolivroService {
         }
         if (dados.audioBase64) {
           this.piperDisponivelSignal.set(true);
+          const { blobUrl, bytes } = this.base64ParaBlobUrl(dados.audioBase64, dados.mimeType || 'audio/wav');
           return {
-            blobUrl: this.base64ParaBlobUrl(dados.audioBase64, dados.mimeType || 'audio/wav'),
+            blobUrl,
+            bytes,
             temDialogo: false,
           };
         }
@@ -1311,8 +1374,32 @@ export class AudiolivroService {
         const lang = v.language?.toLowerCase() ?? '';
         return lang.startsWith('pt') || lang.startsWith('en');
       });
-      this.vozesNativasSignal.set(filtradas.slice(0, 20));
+      if (filtradas.length > 0) {
+        this.vozesNativasSignal.set(filtradas.slice(0, 20));
+        return;
+      }
     } catch {
+      // Fallback Web Speech API abaixo
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const webVozes = await this.obterVozesWeb(window.speechSynthesis);
+      const mapeadas = webVozes
+        .filter((v) => {
+          const l = v.lang.toLowerCase();
+          return l.startsWith('pt') || l.startsWith('en');
+        })
+        .slice(0, 20)
+        .map((v, i) => ({
+          id: v.voiceURI || v.name,
+          name: v.name,
+          language: v.lang,
+          localService: v.localService,
+          default: v.default,
+          voiceURI: v.voiceURI || String(i),
+        }));
+      this.vozesNativasSignal.set(mapeadas);
+    } else {
       this.vozesNativasSignal.set([]);
     }
   }
