@@ -61,6 +61,38 @@
   }
 }
 
+@media (max-width: 375px) {
+  .player-capsula-figma {
+    inset-inline-start: 0.6rem;
+    inset-inline-end: 3.9rem;
+    block-size: 50px;
+    padding-inline: 0.35rem 0.45rem;
+    gap: 0.1rem;
+  }
+
+  .btn-icone-player {
+    inline-size: 30px;
+    block-size: 30px;
+    font-size: 1rem;
+  }
+
+  .btn-play-escuro {
+    inline-size: 34px;
+    block-size: 34px;
+    font-size: 1.05rem;
+  }
+
+  .pill-voz-mini {
+    padding: 0.2rem 0.4rem;
+    font-size: 0.68rem;
+  }
+
+  .pill-velocidade-mini {
+    padding: 0.2rem 0.42rem;
+    font-size: 0.72rem;
+  }
+}
+
 .btn-icone-player {
   border: 0;
   background: transparent;

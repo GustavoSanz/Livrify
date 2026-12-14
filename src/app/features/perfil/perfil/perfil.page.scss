@@ -1,0 +1,73 @@
+.cabecalho-perfil {
+  --background: transparent;
+  padding-block-start: var(--livrify-topo-seguro);
+}
+
+.cabecalho-perfil ion-toolbar {
+  --background: transparent;
+  --color: var(--livrify-texto);
+}
+
+.creditos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.credito-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid rgb(163 135 99 / 0.28);
+  background: #faf5ec;
+  color: var(--livrify-texto);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.2s ease;
+
+  &:active {
+    transform: scale(0.98);
+    background: #efe3d2;
+  }
+}
+
+.credito-icone {
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 10px;
+  background: #dfd3c2;
+  color: #382e21;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 1.15rem;
+}
+
+.credito-texto {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+
+  strong {
+    font-size: 0.86rem;
+    color: #231d15;
+  }
+
+  span {
+    font-size: 0.75rem;
+    color: var(--livrify-texto-suave);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.credito-seta {
+  color: #8b7353;
+  font-size: 1rem;
+  flex-shrink: 0;
+}

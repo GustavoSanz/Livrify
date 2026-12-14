@@ -843,6 +843,78 @@ function escolherModeloPiper(vozId, idioma) {
   return null;
 }
 
+let workerPiper = null;
+let workerPiperBuffer = '';
+let filaPiperPendente = new Map();
+let sequenciaPiper = 0;
+
+function encerrarWorkerPiper(motivo) {
+  for (const [, pendente] of filaPiperPendente) {
+    clearTimeout(pendente.timer);
+    pendente.reject(new Error(motivo));
+  }
+  filaPiperPendente.clear();
+  workerPiper = null;
+  workerPiperBuffer = '';
+}
+
+function obterWorkerPiper() {
+  if (workerPiper && !workerPiper.killed && workerPiper.exitCode === null) {
+    return workerPiper;
+  }
+
+  const pythonExe = process.env.PYTHON_EXE?.trim() || 'python';
+  const scriptWorker = path.join(__dirname, 'piper_worker.py');
+  const proc = spawn(pythonExe, ['-u', scriptWorker], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PYTHONUTF8: '1',
+      PYTHONIOENCODING: 'utf-8',
+    },
+  });
+
+  workerPiperBuffer = '';
+  proc.stdout.setEncoding('utf8');
+  proc.stderr.setEncoding('utf8');
+
+  proc.stdout.on('data', (chunk) => {
+    workerPiperBuffer += chunk;
+    let idx;
+    while ((idx = workerPiperBuffer.indexOf('\n')) !== -1) {
+      const linha = workerPiperBuffer.slice(0, idx).trim();
+      workerPiperBuffer = workerPiperBuffer.slice(idx + 1);
+      if (!linha) continue;
+      try {
+        const resp = JSON.parse(linha);
+        const alvo = filaPiperPendente.get(resp.id);
+        if (!alvo) continue;
+        filaPiperPendente.delete(resp.id);
+        clearTimeout(alvo.timer);
+        if (resp.ok && resp.audioBase64) {
+          alvo.resolve(resp.audioBase64);
+        } else {
+          alvo.reject(new Error(resp.error || 'Falha na síntese Piper.'));
+        }
+      } catch {
+        // ignora linha inválida no stdout do worker
+      }
+    }
+  });
+
+  proc.on('error', (err) => {
+    encerrarWorkerPiper(err.message || 'Erro ao iniciar worker Piper.');
+  });
+
+  proc.on('close', (code) => {
+    encerrarWorkerPiper(`Worker Piper encerrou (${code ?? 'sinal'}).`);
+  });
+
+  workerPiper = proc;
+  return proc;
+}
+
 function sintetizarComPiper({ texto, vozId, idioma, velocidade }) {
   return new Promise((resolve, reject) => {
     const modeloPath = escolherModeloPiper(vozId, idioma);
@@ -851,61 +923,42 @@ function sintetizarComPiper({ texto, vozId, idioma, velocidade }) {
       return;
     }
 
-    const tmpWav = path.join(os.tmpdir(), `livrify-piper-${crypto.randomUUID()}.wav`);
+    const textoLimpo = String(texto || '').normalize('NFC').trim();
+    if (!textoLimpo) {
+      reject(new Error('Texto vazio para síntese.'));
+      return;
+    }
+
     const vel = Math.max(0.5, Math.min(2.2, Number(velocidade || 1)));
-    const lengthScale = (1 / vel).toFixed(2);
-    const pythonExe = process.env.PYTHON_EXE?.trim() || 'python';
+    const lengthScale = Number((1 / vel).toFixed(2));
+    const reqId = `piper-${++sequenciaPiper}`;
+    const proc = obterWorkerPiper();
 
-    const proc = spawn(
-      pythonExe,
-      ['-m', 'piper', '-m', modeloPath, '--length-scale', lengthScale, '-f', tmpWav],
-      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
-    );
-
-    let stderr = '';
     const timer = setTimeout(() => {
-      try {
-        proc.kill();
-      } catch {
-        // ignora
-      }
+      filaPiperPendente.delete(reqId);
       reject(new Error('Timeout na síntese Piper.'));
     }, 30000);
 
-    proc.stderr.on('data', (d) => {
-      stderr += d.toString();
-    });
-
-    proc.on('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-
-    proc.on('close', (code) => {
-      clearTimeout(timer);
-      try {
-        if (code !== 0 || !fs.existsSync(tmpWav)) {
-          reject(new Error(stderr.trim() || `Piper terminou com código ${code}`));
-          return;
-        }
-        const wavBuf = fs.readFileSync(tmpWav);
+    filaPiperPendente.set(reqId, {
+      timer,
+      resolve: (audioBase64) => {
         resolve({
-          audioBase64: wavBuf.toString('base64'),
+          audioBase64,
           mimeType: 'audio/wav',
           motor: 'piper',
           modelo: path.basename(modeloPath, '.onnx'),
         });
-      } finally {
-        try {
-          if (fs.existsSync(tmpWav)) fs.unlinkSync(tmpWav);
-        } catch {
-          // ignora limpeza
-        }
-      }
+      },
+      reject,
     });
 
-    proc.stdin.write(String(texto || '').trim() + '\n');
-    proc.stdin.end();
+    const payload = JSON.stringify({
+      id: reqId,
+      model: modeloPath,
+      text: textoLimpo,
+      lengthScale,
+    });
+    proc.stdin.write(`${payload}\n`, 'utf8');
   });
 }
 
