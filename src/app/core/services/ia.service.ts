@@ -66,7 +66,7 @@ export class IaService {
           `${base}/ia-recomendar`,
           { livrosBase },
           undefined,
-          45000,
+          90000,
         );
         if (Array.isArray(res.recomendacoes) && res.recomendacoes.length > 0) {
           const motor = res.motor === 'gemini' ? 'gemini' : 'ollama';
@@ -118,7 +118,7 @@ export class IaService {
           `${base}/ia-frase`,
           params,
           undefined,
-          45000,
+          90000,
         );
         if (res.resposta?.trim()) {
           return {

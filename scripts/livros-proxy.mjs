@@ -406,21 +406,29 @@ function montarPromptAssistenteFrase({ frase, acao, pergunta, tituloLivro }) {
   );
 }
 
-async function assistirFraseComOllama(params) {
+async function chamarOllamaChat(payload, timeoutMs = 90000) {
   const resposta = await fetch(OLLAMA_CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
-      model: 'llama3.2:3b',
-      stream: false,
-      messages: [{ role: 'user', content: montarPromptAssistenteFrase(params) }],
+      keep_alive: '30m',
+      ...payload,
     }),
   });
   if (!resposta.ok) {
     throw new Error(`Ollama devolveu ${resposta.status}`);
   }
-  const dados = await resposta.json();
+  return resposta.json();
+}
+
+async function assistirFraseComOllama(params) {
+  const dados = await chamarOllamaChat({
+    model: 'llama3.2:3b',
+    stream: false,
+    options: { num_predict: 220 },
+    messages: [{ role: 'user', content: montarPromptAssistenteFrase(params) }],
+  });
   const texto = String(dados?.message?.content || '').trim();
   if (!texto) {
     throw new Error('Ollama devolveu resposta vazia.');
@@ -460,39 +468,30 @@ async function assistirFraseComGemini(params, apiKey) {
 }
 
 async function recomendarComOllama(livrosBase) {
-  const resposta = await fetch(OLLAMA_CHAT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(45000),
-    body: JSON.stringify({
-      model: 'llama3.2:3b',
-      stream: false,
-      format: {
-        type: 'object',
-        properties: {
-          recomendacoes: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                titulo: { type: 'string' },
-                autor: { type: 'string' },
-                motivo: { type: 'string' },
-              },
-              required: ['titulo', 'autor', 'motivo'],
+  const dados = await chamarOllamaChat({
+    model: 'llama3.2:3b',
+    stream: false,
+    options: { num_predict: 260 },
+    format: {
+      type: 'object',
+      properties: {
+        recomendacoes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              titulo: { type: 'string' },
+              autor: { type: 'string' },
+              motivo: { type: 'string' },
             },
+            required: ['titulo', 'autor', 'motivo'],
           },
         },
-        required: ['recomendacoes'],
       },
-      messages: [{ role: 'user', content: montarPromptRecomendacoes(livrosBase) }],
-    }),
+      required: ['recomendacoes'],
+    },
+    messages: [{ role: 'user', content: montarPromptRecomendacoes(livrosBase) }],
   });
-
-  if (!resposta.ok) {
-    throw new Error(`Ollama devolveu ${resposta.status}`);
-  }
-  const dados = await resposta.json();
   const parsed = JSON.parse(dados?.message?.content || '{}');
   if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
     throw new Error('Ollama sem recomendações válidas.');
@@ -1883,8 +1882,8 @@ const servidor = http.createServer(async (req, res) => {
       const resposta = await fetch(OLLAMA_CHAT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(90000),
+        body: JSON.stringify({ keep_alive: '30m', ...corpo }),
       });
       const dados = await resposta.text();
       cabecalhosCors(res);
