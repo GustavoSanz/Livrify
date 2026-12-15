@@ -432,14 +432,14 @@ async function tentarOllamaPrimarioPc(payload) {
   if (corpoPc.options && typeof corpoPc.options.num_predict === 'number') {
     corpoPc.options = {
       ...corpoPc.options,
-      num_predict: Math.max(corpoPc.options.num_predict, 380),
+      num_predict: Math.max(corpoPc.options.num_predict, 420),
     };
   }
 
   const resposta = await fetch(OLLAMA_PRIMARY_CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headersToken },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(70000),
     body: JSON.stringify(corpoPc),
   });
   if (!resposta.ok) {
@@ -481,7 +481,7 @@ async function assistirFraseComOllama(params) {
   const { dados, origem } = await chamarOllamaChat({
     model: 'llama3.2:3b',
     stream: false,
-    options: { num_predict: 220 },
+    options: { num_predict: 300 },
     messages: [{ role: 'user', content: montarPromptAssistenteFrase(params) }],
   });
   const texto = String(dados?.message?.content || '').trim();

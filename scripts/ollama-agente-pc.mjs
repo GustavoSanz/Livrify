@@ -159,7 +159,7 @@ async function garantirOllamaAtivo() {
       registarLog(`ollama.exe terminou (código ${codigo ?? 'desconhecido'}).`);
     });
 
-    const limite = Date.now() + 20000;
+    const limite = Date.now() + 45000;
     while (Date.now() < limite) {
       if (!processoGerido) {
         throw new Error('ollama.exe fechou durante o arranque.');
