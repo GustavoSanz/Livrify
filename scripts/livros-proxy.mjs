@@ -13,7 +13,6 @@ const PORTA = Number(process.env.PORT || 11435);
 const HOST = process.env.HOST?.trim() || '127.0.0.1';
 const PIPER_VOICES_DIR = process.env.PIPER_VOICES_DIR?.trim() || 'E:\\PiperVoices';
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const OLLAMA_CHAT_URL = (process.env.OLLAMA_CHAT_URL || 'http://127.0.0.1:11434/api/chat').trim();
 const STOPP_STORE_VERSION_URL = 'https://bina-server.taila8ef3d.ts.net/stopp-store/store-version.json';
 const PACKAGE_NAME_LIVRIFY = 'pt.livrify.virtualbooks.app';
 
@@ -21,6 +20,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ_PROJETO = path.resolve(__dirname, '..');
 
 carregarEnvLocal(path.join(RAIZ_PROJETO, '.env'));
+
+const OLLAMA_CHAT_URL = (process.env.OLLAMA_CHAT_URL || 'http://127.0.0.1:11434/api/chat').trim();
+const OLLAMA_PRIMARY_CHAT_URL = (process.env.OLLAMA_PRIMARY_CHAT_URL || '').trim();
+const OLLAMA_PRIMARY_TOKEN = (process.env.OLLAMA_PRIMARY_TOKEN || '').trim();
+const OLLAMA_PRIMARY_PING_MS = Number(process.env.OLLAMA_PRIMARY_PING_MS || 1800);
 
 const AUTH_SECRET =
   process.env.LIVRIFY_AUTH_SECRET?.trim() ||
@@ -406,7 +410,58 @@ function montarPromptAssistenteFrase({ frase, acao, pergunta, tituloLivro }) {
   );
 }
 
+async function tentarOllamaPrimarioPc(payload) {
+  if (!OLLAMA_PRIMARY_CHAT_URL) {
+    return null;
+  }
+
+  const headersToken = OLLAMA_PRIMARY_TOKEN ? { 'X-Ollama-Token': OLLAMA_PRIMARY_TOKEN } : {};
+  const healthUrl = new URL('/health', OLLAMA_PRIMARY_CHAT_URL).toString();
+  const resHealth = await fetch(healthUrl, {
+    headers: headersToken,
+    signal: AbortSignal.timeout(OLLAMA_PRIMARY_PING_MS),
+  });
+  if (!resHealth.ok) {
+    throw new Error(`Agente PC respondeu HTTP ${resHealth.status}`);
+  }
+
+  const corpoPc = {
+    ...payload,
+    keep_alive: '3m',
+  };
+  if (corpoPc.options && typeof corpoPc.options.num_predict === 'number') {
+    corpoPc.options = {
+      ...corpoPc.options,
+      num_predict: Math.max(corpoPc.options.num_predict, 380),
+    };
+  }
+
+  const resposta = await fetch(OLLAMA_PRIMARY_CHAT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headersToken },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify(corpoPc),
+  });
+  if (!resposta.ok) {
+    throw new Error(`Ollama PC devolveu ${resposta.status}`);
+  }
+  return resposta.json();
+}
+
 async function chamarOllamaChat(payload, timeoutMs = 90000) {
+  if (OLLAMA_PRIMARY_CHAT_URL) {
+    try {
+      const dadosPc = await tentarOllamaPrimarioPc(payload);
+      if (dadosPc) {
+        return { dados: dadosPc, origem: 'pc-gpu' };
+      }
+    } catch (erroPc) {
+      console.warn(
+        `[IA] PC Windows indisponível (${erroPc instanceof Error ? erroPc.message : erroPc}); a usar bina-ollama.`,
+      );
+    }
+  }
+
   const resposta = await fetch(OLLAMA_CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -419,11 +474,11 @@ async function chamarOllamaChat(payload, timeoutMs = 90000) {
   if (!resposta.ok) {
     throw new Error(`Ollama devolveu ${resposta.status}`);
   }
-  return resposta.json();
+  return { dados: await resposta.json(), origem: 'bina-cpu' };
 }
 
 async function assistirFraseComOllama(params) {
-  const dados = await chamarOllamaChat({
+  const { dados, origem } = await chamarOllamaChat({
     model: 'llama3.2:3b',
     stream: false,
     options: { num_predict: 220 },
@@ -433,7 +488,7 @@ async function assistirFraseComOllama(params) {
   if (!texto) {
     throw new Error('Ollama devolveu resposta vazia.');
   }
-  return texto;
+  return { texto, origem };
 }
 
 async function assistirFraseComGemini(params, apiKey) {
@@ -468,7 +523,7 @@ async function assistirFraseComGemini(params, apiKey) {
 }
 
 async function recomendarComOllama(livrosBase) {
-  const dados = await chamarOllamaChat({
+  const { dados, origem } = await chamarOllamaChat({
     model: 'llama3.2:3b',
     stream: false,
     options: { num_predict: 260 },
@@ -496,7 +551,7 @@ async function recomendarComOllama(livrosBase) {
   if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
     throw new Error('Ollama sem recomendações válidas.');
   }
-  return parsed.recomendacoes.slice(0, 3);
+  return { recomendacoes: parsed.recomendacoes.slice(0, 3), origem };
 }
 
 async function recomendarComGemini(livrosBase, apiKey) {
@@ -1829,8 +1884,12 @@ const servidor = http.createServer(async (req, res) => {
         (process.env.GEMINI_API_KEY || '').trim();
 
       try {
-        const respostaTexto = await assistirFraseComOllama(params);
-        responderJson(res, 200, { resposta: respostaTexto, motor: 'ollama' });
+        const resultado = await assistirFraseComOllama(params);
+        responderJson(res, 200, {
+          resposta: resultado.texto,
+          motor: 'ollama',
+          origemOllama: resultado.origem,
+        });
         return;
       } catch (erroOllama) {
         if (apiKey) {
@@ -1857,8 +1916,12 @@ const servidor = http.createServer(async (req, res) => {
         (process.env.GEMINI_API_KEY || '').trim();
 
       try {
-        const recomendacoes = await recomendarComOllama(livrosBase);
-        responderJson(res, 200, { recomendacoes, motor: 'ollama' });
+        const resultado = await recomendarComOllama(livrosBase);
+        responderJson(res, 200, {
+          recomendacoes: resultado.recomendacoes,
+          motor: 'ollama',
+          origemOllama: resultado.origem,
+        });
         return;
       } catch (erroOllama) {
         if (apiKey) {
@@ -1879,16 +1942,14 @@ const servidor = http.createServer(async (req, res) => {
 
     if (rota === '/ollama/api/chat' && req.method === 'POST') {
       const corpo = await lerCorpoJson(req);
-      const resposta = await fetch(OLLAMA_CHAT_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({ keep_alive: '30m', ...corpo }),
-      });
-      const dados = await resposta.text();
-      cabecalhosCors(res);
-      res.writeHead(resposta.status);
-      res.end(dados);
+      try {
+        const { dados } = await chamarOllamaChat(corpo);
+        responderJson(res, 200, dados);
+      } catch (erro) {
+        responderJson(res, 502, {
+          erro: erro instanceof Error ? erro.message : 'Ollama indisponível.',
+        });
+      }
       return;
     }
 
