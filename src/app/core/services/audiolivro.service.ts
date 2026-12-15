@@ -5,7 +5,9 @@ import { StorageService } from './storage.service';
 
 const CHAVE_CONFIG_TTS = 'livrify-tts-config-v1';
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const PROXY_FUNNEL_TTS = 'https://gustavosanz.taila8ef3d.ts.net/livros';
+import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
+
+const PROXY_FUNNEL_TTS = 'https://bina-server.taila8ef3d.ts.net/livros';
 const PROXY_LOCAL_TTS = 'http://localhost:11435';
 
 export type ModeloGeminiTts = 'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts';
@@ -991,9 +993,7 @@ export class AudiolivroService {
       }
     }
 
-    const candidatos = Capacitor.isNativePlatform()
-      ? [PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS]
-      : [PROXY_LOCAL_TTS, PROXY_FUNNEL_TTS];
+    const candidatos = this.obterCandidatosProxy();
 
     let ultimoErro: Error | null = null;
     for (const base of candidatos) {
@@ -1303,15 +1303,17 @@ export class AudiolivroService {
     return pedido;
   }
 
+  private obterCandidatosProxy(): string[] {
+    return resolverCandidatosServidor(PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS);
+  }
+
   private async gerarAudioPiper(
     texto: string,
     vozId: string,
     idioma: string,
     velocidade: number,
   ): Promise<ItemAudioCache> {
-    const candidatos = Capacitor.isNativePlatform()
-      ? [PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS]
-      : [PROXY_LOCAL_TTS, PROXY_FUNNEL_TTS];
+    const candidatos = this.obterCandidatosProxy();
 
     let ultimoErro: Error | null = null;
     for (const base of candidatos) {
@@ -1348,9 +1350,7 @@ export class AudiolivroService {
   }
 
   private async verificarProxyGemini(): Promise<void> {
-    const candidatos = Capacitor.isNativePlatform()
-      ? [PROXY_FUNNEL_TTS, PROXY_LOCAL_TTS]
-      : [PROXY_LOCAL_TTS, PROXY_FUNNEL_TTS];
+    const candidatos = this.obterCandidatosProxy();
 
     for (const base of candidatos) {
       try {

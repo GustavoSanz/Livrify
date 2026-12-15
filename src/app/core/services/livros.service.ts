@@ -13,7 +13,9 @@ import { StorageService } from './storage.service';
 import { converterTextoEmCapitulos, importarLivroDeFicheiro } from '../utils/importador-livro';
 
 const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
-const PROXY_FUNNEL = 'https://gustavosanz.taila8ef3d.ts.net/livros';
+import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
+
+const PROXY_FUNNEL = 'https://bina-server.taila8ef3d.ts.net/livros';
 const PROXY_LOCAL = 'http://localhost:11435';
 
 interface OpenLibraryDoc {
@@ -1022,13 +1024,8 @@ export class LivrosService {
     }
 
     if (!dados) {
-      const urls = Capacitor.isNativePlatform()
-        ? [`${PROXY_FUNNEL}/pesquisar?q=${encodeURIComponent(query)}`]
-        : [
-            urlDireto,
-            `${PROXY_LOCAL}/pesquisar?q=${encodeURIComponent(query)}`,
-            `${PROXY_FUNNEL}/pesquisar?q=${encodeURIComponent(query)}`,
-          ];
+      const proxyUrls = this.obterEndpointsProxy(`/pesquisar?q=${encodeURIComponent(query)}`);
+      const urls = Capacitor.isNativePlatform() ? proxyUrls : [urlDireto, ...proxyUrls];
 
       for (const url of urls) {
         try {
@@ -1215,12 +1212,7 @@ export class LivrosService {
   }
 
   private async pesquisarGitHubLivros(query: string): Promise<ResultadoApiLivro[]> {
-    const endpoints = Capacitor.isNativePlatform()
-      ? [`${PROXY_FUNNEL}/github-livros?q=${encodeURIComponent(query)}`]
-      : [
-          `${PROXY_LOCAL}/github-livros?q=${encodeURIComponent(query)}`,
-          `${PROXY_FUNNEL}/github-livros?q=${encodeURIComponent(query)}`,
-        ];
+    const endpoints = this.obterEndpointsProxy(`/github-livros?q=${encodeURIComponent(query)}`);
 
     for (const url of endpoints) {
       try {
@@ -1250,13 +1242,12 @@ export class LivrosService {
     return this.obterTextoUrlDireta(textoUrl);
   }
 
+  private obterEndpointsProxy(caminho: string): string[] {
+    return resolverCandidatosServidor(PROXY_FUNNEL, PROXY_LOCAL).map((base) => `${base}${caminho}`);
+  }
+
   private async obterTextoPdfProxy(pdfUrl: string): Promise<string> {
-    const proxies = Capacitor.isNativePlatform()
-      ? [`${PROXY_FUNNEL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`]
-      : [
-          `${PROXY_LOCAL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`,
-          `${PROXY_FUNNEL}/pdf-texto?url=${encodeURIComponent(pdfUrl)}`,
-        ];
+    const proxies = this.obterEndpointsProxy(`/pdf-texto?url=${encodeURIComponent(pdfUrl)}`);
 
     for (const endpoint of proxies) {
       try {
@@ -1306,12 +1297,7 @@ export class LivrosService {
       }
     }
 
-    const proxies = Capacitor.isNativePlatform()
-      ? [`${PROXY_FUNNEL}/ia-texto?id=${encodeURIComponent(iaId)}`]
-      : [
-          `${PROXY_LOCAL}/ia-texto?id=${encodeURIComponent(iaId)}`,
-          `${PROXY_FUNNEL}/ia-texto?id=${encodeURIComponent(iaId)}`,
-        ];
+    const proxies = this.obterEndpointsProxy(`/ia-texto?id=${encodeURIComponent(iaId)}`);
 
     for (const endpoint of proxies) {
       try {
@@ -1348,12 +1334,7 @@ export class LivrosService {
       }
     }
 
-    const proxies = Capacitor.isNativePlatform()
-      ? [`${PROXY_FUNNEL}/texto?url=${encodeURIComponent(url)}`]
-      : [
-          `${PROXY_LOCAL}/texto?url=${encodeURIComponent(url)}`,
-          `${PROXY_FUNNEL}/texto?url=${encodeURIComponent(url)}`,
-        ];
+    const proxies = this.obterEndpointsProxy(`/texto?url=${encodeURIComponent(url)}`);
 
     for (const endpoint of proxies) {
       try {

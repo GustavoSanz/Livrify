@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../../environments/environment';
+import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
 import { StorageService } from './storage.service';
 
 const CHAVE_API_URL = 'livrify-api-url-v1';
@@ -37,7 +38,15 @@ export class ApiServidorService {
         this.storage.obter<string>(CHAVE_API_URL, ''),
         this.storage.obter<string | null>(CHAVE_API_TOKEN, null),
       ]);
-      this.urlPersonalizadoSignal.set(urlGuardada.trim().replace(/\/+$/, ''));
+      const urlLimpa = urlGuardada.trim().replace(/\/+$/, '');
+      const urlMigrada =
+        urlLimpa === 'https://gustavosanz.taila8ef3d.ts.net/livros'
+          ? environment.apiServidorFunnel
+          : urlLimpa;
+      if (urlMigrada !== urlLimpa) {
+        await this.storage.guardar(CHAVE_API_URL, urlMigrada);
+      }
+      this.urlPersonalizadoSignal.set(urlMigrada);
       this.tokenSignal.set(tokenGuardado);
       this.iniciado = true;
     }
@@ -140,11 +149,15 @@ export class ApiServidorService {
     );
   }
 
-  private candidatos(): string[] {
-    const padrao = Capacitor.isNativePlatform()
-      ? [environment.apiServidorFunnel, environment.apiServidorLocal]
-      : [environment.apiServidorLocal, environment.apiServidorFunnel];
+  obterCandidatos(): string[] {
+    return resolverCandidatosServidor(
+      environment.apiServidorFunnel,
+      environment.apiServidorLocal,
+      [this.urlPersonalizadoSignal()],
+    );
+  }
 
-    return [...new Set([this.urlPersonalizadoSignal(), ...padrao].filter(Boolean))];
+  private candidatos(): string[] {
+    return this.obterCandidatos();
   }
 }

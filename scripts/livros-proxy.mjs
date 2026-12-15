@@ -10,10 +10,11 @@ import pg from 'pg';
 
 const { Pool } = pg;
 const PORTA = Number(process.env.PORT || 11435);
+const HOST = process.env.HOST?.trim() || '127.0.0.1';
 const PIPER_VOICES_DIR = process.env.PIPER_VOICES_DIR?.trim() || 'E:\\PiperVoices';
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat';
-const STOPP_STORE_VERSION_URL = 'https://gustavosanz.github.io/Stopp-Store/store-version.json';
+const OLLAMA_CHAT_URL = (process.env.OLLAMA_CHAT_URL || 'http://127.0.0.1:11434/api/chat').trim();
+const STOPP_STORE_VERSION_URL = 'https://bina-server.taila8ef3d.ts.net/stopp-store/store-version.json';
 const PACKAGE_NAME_LIVRIFY = 'pt.livrify.virtualbooks.app';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1208,14 +1209,17 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
 
     const origem = urlPedido.searchParams.get('origem') === 'android' ? 'android' : 'web';
     const callbackBaseParam = (urlPedido.searchParams.get('callbackBase') || '').trim().replace(/\/+$/, '');
-    const callbackPermitido = /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|gustavosanz\.taila8ef3d\.ts\.net\/livros)$/i.test(callbackBaseParam)
-      ? `${callbackBaseParam}/api/auth/google/callback`
-      : '';
+    const callbackPermitido =
+      /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|(?:bina-server|gustavosanz)\.taila8ef3d\.ts\.net\/livros|livrify\.bina\.local\/livros)$/i.test(
+        callbackBaseParam,
+      )
+        ? `${callbackBaseParam}/api/auth/google/callback`
+        : '';
 
     const redirectUri =
       (process.env.GOOGLE_REDIRECT_URI || '').trim() ||
       callbackPermitido ||
-      'https://gustavosanz.taila8ef3d.ts.net/livros/api/auth/google/callback';
+      'https://bina-server.taila8ef3d.ts.net/livros/api/auth/google/callback';
 
     const state = assinarPayload({
       origem,
@@ -1988,7 +1992,7 @@ async function garantirMigracoesPostgres() {
   }
 }
 
-servidor.listen(PORTA, '127.0.0.1', () => {
-  console.log(`Servidor Livrify (PostgreSQL + Livros + TTS) ativo em http://127.0.0.1:${PORTA}`);
+servidor.listen(PORTA, HOST, () => {
+  console.log(`Servidor Livrify (PostgreSQL + Livros + TTS) ativo em http://${HOST}:${PORTA}`);
   void garantirMigracoesPostgres();
 });

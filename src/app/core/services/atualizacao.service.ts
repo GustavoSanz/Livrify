@@ -6,6 +6,7 @@ import { FeedbackService } from './feedback.service';
 
 const PACKAGE_LIVRIFY = 'pt.livrify.virtualbooks.app';
 const STOPP_STORE_URLS = [
+  'https://bina-server.taila8ef3d.ts.net/stopp-store/store-version.json',
   'https://gustavosanz.github.io/Stopp-Store/store-version.json',
   'https://raw.githubusercontent.com/GustavoSanz/Stopp-Store/main/store-version.json',
 ];

@@ -1,6 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { environment } from '../../../environments/environment';
 import { RecomendacaoLivro } from '../models/ai.model';
 import { ApiServidorService } from './api-servidor.service';
 import { AudiolivroService } from './audiolivro.service';
@@ -135,16 +134,12 @@ export class IaService {
     return {
       motor: 'local',
       texto:
-        'A IA (Ollama) não está ligada neste momento. Liga o servidor no PC (scripts/iniciar-ollama.bat) para obter explicações, resumos e traduções automáticas desta frase.',
+        'A IA (Ollama no servidor bina-server ou fallback Windows) não está acessível neste momento. Verifica a ligação ou executa scripts/iniciar-ollama.bat como alternativa para explicações, resumos e traduções automáticas.',
     };
   }
 
   private obterCandidatosProxy(): string[] {
-    const padrao = Capacitor.isNativePlatform()
-      ? [environment.apiServidorFunnel, environment.apiServidorLocal]
-      : [environment.apiServidorLocal, environment.apiServidorFunnel];
-
-    return [...new Set([this.apiServidor.urlPersonalizado(), ...padrao].filter(Boolean))];
+    return this.apiServidor.obterCandidatos();
   }
 
   private async consultarOllamaDireto(
