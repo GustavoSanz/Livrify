@@ -7,6 +7,8 @@ Uso:
   python3 kali-a51-guard.py --fetch          # Obtém e mostra auditoria de segurança do bina-server
   python3 kali-a51-guard.py --scan           # Executa Nmap ao servidor e envia relatório encriptado
   python3 kali-a51-guard.py --guard          # Executa --scan seguido de --fetch
+  python3 kali-a51-guard.py --lockdown       # Bloqueia publicações no StoppStore-Admin via A51
+  python3 kali-a51-guard.py --unlock         # Desbloqueia publicações no StoppStore-Admin
 """
 
 import argparse
@@ -146,9 +148,25 @@ def fetch_knowledge(cfg: dict, aes_key: bytes):
         print(f"  - {k}: {v}")
     bk = info.get("backup", {})
     print(f"\n[Backup PostgreSQL]: {bk.get('latest')} ({bk.get('size_mb')} MB | cifrado={bk.get('encrypted')})")
+    lk = info.get("lockdown") or {}
+    lk_txt = f"ATIVO ({lk.get('reason') or 'Bloqueado pelo Kali A51'})" if lk.get("locked") else "DESBLOQUEADO"
+    print(f"[StoppStore Lockdown]: {lk_txt}")
     print("\n[Contentores]")
     for c in info.get("containers", []):
         print(f"  - {c['name']}: {c['status']}")
+
+
+def set_stoppstore_lockdown(cfg: dict, aes_key: bytes, locked: bool, reason: str = ""):
+    motivo = reason.strip() or ("Bloqueio preventivo ativado pelo Guardião Kali A51" if locked else "Desbloqueado pelo Guardião Kali A51")
+    envelope = encrypt_json(aes_key, {
+        "locked": bool(locked),
+        "reason": motivo,
+        "actor": "kali-a51-nethunter",
+    })
+    resp = request_api(cfg, "/api/a51/lockdown", "POST", {"enc": envelope})
+    ack = decrypt_json(aes_key, resp["enc"])
+    estado = "LOCKDOWN ATIVO 🔒" if ack.get("locked") else "DESBLOQUEADO 🔓"
+    print(f"\n[+] StoppStore-Admin: {estado} | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
 
 
 def run_scan_and_report(cfg: dict, aes_key: bytes):
@@ -187,6 +205,9 @@ def main():
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--scan", action="store_true")
     parser.add_argument("--guard", action="store_true")
+    parser.add_argument("--lockdown", action="store_true")
+    parser.add_argument("--unlock", action="store_true")
+    parser.add_argument("--reason", default="")
     args = parser.parse_args()
 
     if not os.path.isfile(args.config):
@@ -197,9 +218,18 @@ def main():
         cfg = json.load(f)
     aes_key = bytes.fromhex(cfg["aes_key_hex"])
 
+    if args.lockdown and args.unlock:
+        print("Escolhe --lockdown ou --unlock (não ambos).", file=sys.stderr)
+        sys.exit(1)
+
+    if args.lockdown:
+        set_stoppstore_lockdown(cfg, aes_key, True, args.reason)
+    elif args.unlock:
+        set_stoppstore_lockdown(cfg, aes_key, False, args.reason)
+
     if args.scan or args.guard:
         run_scan_and_report(cfg, aes_key)
-    if args.fetch or args.guard or (not args.scan and not args.fetch):
+    if args.fetch or args.guard or (not args.scan and not args.fetch and not args.lockdown and not args.unlock):
         fetch_knowledge(cfg, aes_key)
 
 
