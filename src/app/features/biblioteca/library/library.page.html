@@ -161,7 +161,13 @@
         <ion-spinner name="crescent" color="primary"></ion-spinner>
         <div>
           <strong>A gerar recomendações com IA...</strong>
-          <p>A consultar a IA (Ollama / Gemini, pode demorar alguns segundos).</p>
+          <p>
+            @if (iaService.iaModoLento()) {
+              Ollama em modo lento (servidor CPU — PC/SSD externo E: desligado, pode demorar ~15–30 s).
+            } @else {
+              A consultar a IA (Ollama / Gemini, pode demorar alguns segundos).
+            }
+          </p>
         </div>
       </section>
     }

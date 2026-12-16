@@ -69,7 +69,7 @@ export class LeitorPage {
   private readonly livrosService = inject(LivrosService);
   private readonly textbookService = inject(TextbookService);
   private readonly feedback = inject(FeedbackService);
-  private readonly iaService = inject(IaService);
+  protected readonly iaService = inject(IaService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly audiolivro = inject(AudiolivroService);
@@ -95,6 +95,7 @@ export class LeitorPage {
   readonly acaoIaAtual = signal<AcaoAssistenteFrase | null>(null);
   readonly respostaIa = signal('');
   readonly motorIaResposta = signal<'ollama' | 'gemini' | 'local' | null>(null);
+  readonly origemIaResposta = signal<'pc-gpu' | 'bina-cpu' | null>(null);
   readonly mostrarPerguntaIa = signal(false);
   readonly perguntaIaTexto = signal('');
 
@@ -355,6 +356,7 @@ export class LeitorPage {
     this.aConsultarIa.set(true);
     this.acaoIaAtual.set(acao);
     this.respostaIa.set('');
+    this.origemIaResposta.set(null);
     try {
       const res = await this.iaService.assistirFrase({
         frase,
@@ -364,9 +366,11 @@ export class LeitorPage {
       });
       this.respostaIa.set(res.texto);
       this.motorIaResposta.set(res.motor);
+      this.origemIaResposta.set(res.origemOllama ?? null);
     } catch {
       this.respostaIa.set('Não foi possível contactar a IA neste momento.');
       this.motorIaResposta.set('local');
+      this.origemIaResposta.set(null);
     } finally {
       this.aConsultarIa.set(false);
     }

@@ -410,6 +410,52 @@ function montarPromptAssistenteFrase({ frase, acao, pergunta, tituloLivro }) {
   );
 }
 
+const _cacheEstadoOllama = {
+  ts: 0,
+  dados: null,
+};
+
+async function verificarEstadoOllama(forcar = false) {
+  const agora = Date.now();
+  if (!forcar && _cacheEstadoOllama.dados && agora - _cacheEstadoOllama.ts < 15000) {
+    return _cacheEstadoOllama.dados;
+  }
+
+  let pcGpuPronto = false;
+  if (OLLAMA_PRIMARY_CHAT_URL) {
+    try {
+      const headersToken = OLLAMA_PRIMARY_TOKEN ? { 'X-Ollama-Token': OLLAMA_PRIMARY_TOKEN } : {};
+      const healthUrl = new URL('/health', OLLAMA_PRIMARY_CHAT_URL).toString();
+      const resHealth = await fetch(healthUrl, {
+        headers: headersToken,
+        signal: AbortSignal.timeout(Math.min(OLLAMA_PRIMARY_PING_MS, 1200)),
+      });
+      pcGpuPronto = resHealth.ok;
+    } catch {
+      pcGpuPronto = false;
+    }
+  }
+
+  let servidorCpuPronto = false;
+  try {
+    const tagsUrl = new URL('/api/tags', OLLAMA_CHAT_URL).toString();
+    const resTags = await fetch(tagsUrl, { signal: AbortSignal.timeout(1500) });
+    servidorCpuPronto = resTags.ok;
+  } catch {
+    servidorCpuPronto = false;
+  }
+
+  const estado = {
+    disponivel: pcGpuPronto || servidorCpuPronto,
+    modo: pcGpuPronto ? 'pc-gpu' : servidorCpuPronto ? 'bina-cpu' : 'offline',
+    modoLento: !pcGpuPronto && servidorCpuPronto,
+    discoExternoLigado: pcGpuPronto,
+  };
+  _cacheEstadoOllama.ts = agora;
+  _cacheEstadoOllama.dados = estado;
+  return estado;
+}
+
 async function tentarOllamaPrimarioPc(payload) {
   if (!OLLAMA_PRIMARY_CHAT_URL) {
     return null;
@@ -453,6 +499,13 @@ async function chamarOllamaChat(payload, timeoutMs = 90000) {
     try {
       const dadosPc = await tentarOllamaPrimarioPc(payload);
       if (dadosPc) {
+        _cacheEstadoOllama.ts = Date.now();
+        _cacheEstadoOllama.dados = {
+          disponivel: true,
+          modo: 'pc-gpu',
+          modoLento: false,
+          discoExternoLigado: true,
+        };
         return { dados: dadosPc, origem: 'pc-gpu' };
       }
     } catch (erroPc) {
@@ -474,6 +527,13 @@ async function chamarOllamaChat(payload, timeoutMs = 90000) {
   if (!resposta.ok) {
     throw new Error(`Ollama devolveu ${resposta.status}`);
   }
+  _cacheEstadoOllama.ts = Date.now();
+  _cacheEstadoOllama.dados = {
+    disponivel: true,
+    modo: 'bina-cpu',
+    modoLento: true,
+    discoExternoLigado: false,
+  };
   return { dados: await resposta.json(), origem: 'bina-cpu' };
 }
 
@@ -1155,22 +1215,30 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     return true;
   }
   if (rota === '/api/estado' && req.method === 'GET') {
+    const iaEstado = await verificarEstadoOllama();
     if (!pool) {
       responderJson(res, 200, {
         postgresLigado: false,
+        iaEstado,
         erro: 'Variáveis PostgreSQL (.env) por configurar.',
       });
       return true;
     }
     try {
       await pool.query('SELECT 1 FROM public.utilizadores LIMIT 1');
-      responderJson(res, 200, { postgresLigado: true });
+      responderJson(res, 200, { postgresLigado: true, iaEstado });
     } catch (erro) {
       responderJson(res, 200, {
         postgresLigado: false,
+        iaEstado,
         erro: erro instanceof Error ? erro.message : 'Erro de ligação ao PostgreSQL.',
       });
     }
+    return true;
+  }
+
+  if (rota === '/ia-estado' && req.method === 'GET') {
+    responderJson(res, 200, await verificarEstadoOllama(true));
     return true;
   }
 

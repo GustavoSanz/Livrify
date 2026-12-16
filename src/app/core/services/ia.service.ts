@@ -15,11 +15,13 @@ export type AcaoAssistenteFrase = 'explicar' | 'resumir' | 'traduzir' | 'pergunt
 interface RespostaAssistenteFrase {
   resposta?: string;
   motor?: 'ollama' | 'gemini';
+  origemOllama?: 'pc-gpu' | 'bina-cpu';
 }
 
 interface RespostaProxyIa {
   recomendacoes?: RecomendacaoLivro[];
   motor?: 'ollama' | 'gemini';
+  origemOllama?: 'pc-gpu' | 'bina-cpu';
 }
 
 interface RespostaOllama {
@@ -36,6 +38,9 @@ export class IaService {
 
   private readonly urlOllamaSignal = signal(URL_LOCAL_OLLAMA);
   readonly urlOllama = this.urlOllamaSignal.asReadonly();
+  readonly iaDisponivel = this.apiServidor.iaDisponivel;
+  readonly iaModoLento = this.apiServidor.iaModoLento;
+  readonly iaOrigem = this.apiServidor.iaOrigem;
 
   async carregarConfig(): Promise<void> {
     await Promise.all([this.apiServidor.iniciar(), this.audiolivro.carregarConfig()]);
@@ -55,6 +60,7 @@ export class IaService {
     lista: RecomendacaoLivro[];
     usouOllama: boolean;
     motor: MotorRecomendacao;
+    origemOllama?: 'pc-gpu' | 'bina-cpu';
   }> {
     await this.carregarConfig();
 
@@ -70,10 +76,14 @@ export class IaService {
         );
         if (Array.isArray(res.recomendacoes) && res.recomendacoes.length > 0) {
           const motor = res.motor === 'gemini' ? 'gemini' : 'ollama';
+          if (res.origemOllama) {
+            this.apiServidor.atualizarEstadoIa({ origemOllama: res.origemOllama });
+          }
           return {
             lista: res.recomendacoes,
             usouOllama: motor === 'ollama',
             motor,
+            origemOllama: res.origemOllama,
           };
         }
       } catch {
@@ -108,7 +118,7 @@ export class IaService {
     acao: AcaoAssistenteFrase;
     pergunta?: string;
     tituloLivro?: string;
-  }): Promise<{ texto: string; motor: MotorRecomendacao }> {
+  }): Promise<{ texto: string; motor: MotorRecomendacao; origemOllama?: 'pc-gpu' | 'bina-cpu' }> {
     await this.carregarConfig();
 
     const proxies = this.obterCandidatosProxy();
@@ -121,9 +131,13 @@ export class IaService {
           90000,
         );
         if (res.resposta?.trim()) {
+          if (res.origemOllama) {
+            this.apiServidor.atualizarEstadoIa({ origemOllama: res.origemOllama });
+          }
           return {
             texto: res.resposta.trim(),
             motor: res.motor === 'gemini' ? 'gemini' : 'ollama',
+            origemOllama: res.origemOllama,
           };
         }
       } catch {

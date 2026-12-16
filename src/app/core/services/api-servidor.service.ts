@@ -7,8 +7,19 @@ import { StorageService } from './storage.service';
 const CHAVE_API_URL = 'livrify-api-url-v1';
 const CHAVE_API_TOKEN = 'livrify-api-token-v1';
 
+export type OrigemIaServidor = 'pc-gpu' | 'bina-cpu' | 'offline';
+
+export interface EstadoIaServidor {
+  disponivel?: boolean;
+  modo?: OrigemIaServidor;
+  modoLento?: boolean;
+  discoExternoLigado?: boolean;
+  origemOllama?: 'pc-gpu' | 'bina-cpu';
+}
+
 interface EstadoApiResposta {
   postgresLigado?: boolean;
+  iaEstado?: EstadoIaServidor;
   erro?: string;
 }
 
@@ -23,12 +34,20 @@ export class ApiServidorService {
   private readonly postgresLigadoSignal = signal(false);
   private readonly erroLigacaoSignal = signal<string | null>(null);
   private readonly tokenSignal = signal<string | null>(null);
+  private readonly iaDisponivelSignal = signal(false);
+  private readonly iaModoLentoSignal = signal(false);
+  private readonly iaOrigemSignal = signal<OrigemIaServidor>('offline');
+  private readonly iaDiscoExternoLigadoSignal = signal(false);
 
   readonly urlPersonalizado = this.urlPersonalizadoSignal.asReadonly();
   readonly urlAtivo = this.urlAtivoSignal.asReadonly();
   readonly postgresLigado = this.postgresLigadoSignal.asReadonly();
   readonly erroLigacao = this.erroLigacaoSignal.asReadonly();
   readonly token = this.tokenSignal.asReadonly();
+  readonly iaDisponivel = this.iaDisponivelSignal.asReadonly();
+  readonly iaModoLento = this.iaModoLentoSignal.asReadonly();
+  readonly iaOrigem = this.iaOrigemSignal.asReadonly();
+  readonly iaDiscoExternoLigado = this.iaDiscoExternoLigadoSignal.asReadonly();
 
   private iniciado = false;
 
@@ -70,17 +89,42 @@ export class ApiServidorService {
     }
   }
 
+  atualizarEstadoIa(estado?: EstadoIaServidor | null): void {
+    if (!estado) return;
+    if (estado.origemOllama) {
+      const gpu = estado.origemOllama === 'pc-gpu';
+      this.iaDisponivelSignal.set(true);
+      this.iaOrigemSignal.set(estado.origemOllama);
+      this.iaModoLentoSignal.set(!gpu);
+      this.iaDiscoExternoLigadoSignal.set(gpu);
+      return;
+    }
+    if (typeof estado.disponivel === 'boolean') {
+      this.iaDisponivelSignal.set(estado.disponivel);
+    }
+    if (estado.modo) {
+      this.iaOrigemSignal.set(estado.modo);
+    }
+    if (typeof estado.modoLento === 'boolean') {
+      this.iaModoLentoSignal.set(estado.modoLento);
+    }
+    if (typeof estado.discoExternoLigado === 'boolean') {
+      this.iaDiscoExternoLigadoSignal.set(estado.discoExternoLigado);
+    }
+  }
+
   async verificarEstado(): Promise<boolean> {
     for (const base of this.candidatos()) {
       try {
         const res = await fetch(`${base}/api/estado`, {
-          signal: AbortSignal.timeout(3000),
+          signal: AbortSignal.timeout(4000),
         });
         if (!res.ok) continue;
         const dados = (await res.json()) as EstadoApiResposta;
         this.urlAtivoSignal.set(base);
         this.postgresLigadoSignal.set(Boolean(dados.postgresLigado));
         this.erroLigacaoSignal.set(dados.postgresLigado ? null : (dados.erro ?? null));
+        this.atualizarEstadoIa(dados.iaEstado);
         return Boolean(dados.postgresLigado);
       } catch {
         // Tenta o próximo endereço disponível

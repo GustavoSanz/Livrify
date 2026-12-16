@@ -50,7 +50,7 @@ import { LivrosService } from '../../../core/services/livros.service';
 export class LibraryPage {
   private readonly livrosService = inject(LivrosService);
   private readonly feedback = inject(FeedbackService);
-  private readonly iaService = inject(IaService);
+  protected readonly iaService = inject(IaService);
   private readonly router = inject(Router);
 
   readonly q = input<string>();
@@ -204,7 +204,11 @@ export class LibraryPage {
       this.recomendacoes.set(resultado.lista);
 
       if (resultado.motor === 'ollama') {
-        await this.feedback.sucesso('Recomendações geradas pelo Ollama!');
+        await this.feedback.sucesso(
+          resultado.origemOllama === 'bina-cpu'
+            ? 'Recomendações geradas pelo Ollama (servidor CPU — modo mais lento sem o SSD externo).'
+            : 'Recomendações geradas pelo Ollama!',
+        );
       } else if (resultado.motor === 'gemini') {
         await this.feedback.sucesso('Recomendações geradas pela Gemini IA!');
       } else {

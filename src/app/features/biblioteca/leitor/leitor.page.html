@@ -288,20 +288,36 @@
           @if (aConsultarIa()) {
             <div class="resposta-ia-caixa carregando">
               <ion-spinner name="crescent" color="primary"></ion-spinner>
-              <span>A pensar sobre esta passagem...</span>
+              <span>
+                A pensar sobre esta passagem...
+                @if (iaService.iaModoLento()) {
+                  (Ollama no servidor CPU — sem SSD/GPU, pode demorar mais)
+                }
+              </span>
             </div>
           } @else if (respostaIa(); as textoIa) {
             <div class="resposta-ia-caixa">
               <div class="resposta-ia-cabecalho">
                 <strong>
                   <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
-                  Assistente IA ({{ motorIaResposta() === 'ollama' ? 'Ollama' : motorIaResposta() === 'gemini' ? 'Gemini' : 'Offline' }})
+                  Assistente IA ({{
+                    motorIaResposta() === 'ollama'
+                      ? (origemIaResposta() === 'bina-cpu' ? 'Ollama · CPU Lento' : 'Ollama')
+                      : motorIaResposta() === 'gemini'
+                        ? 'Gemini'
+                        : 'Offline'
+                  }})
                 </strong>
                 <button type="button" class="btn-guardar-ia" (click)="guardarExplicacaoIaNoTextBook()">
                   Guardar no TextBook
                 </button>
               </div>
               <p>{{ textoIa }}</p>
+              @if (origemIaResposta() === 'bina-cpu') {
+                <p style="margin-top: 0.45rem; font-size: 0.76rem; opacity: 0.78;">
+                  Aviso: SSD externo/PC desligado — resposta gerada no servidor CPU (mais lenta).
+                </p>
+              }
             </div>
           }
         </section>
