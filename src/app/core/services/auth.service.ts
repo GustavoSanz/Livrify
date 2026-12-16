@@ -18,6 +18,7 @@ const GoogleAuthLivrify = registerPlugin<GoogleAuthLivrifyPlugin>('GoogleAuthLiv
 
 const CHAVE_UTILIZADORES = 'utilizadores';
 const CHAVE_SESSAO = 'sessao';
+const CHAVE_CACHE_SERVIDOR = 'sessao-servidor-cache-v1';
 
 const CONTA_DEMO: Utilizador = {
   id: 'demo',
@@ -83,16 +84,24 @@ export class AuthService {
     if (this.api.token()) {
       try {
         const res = await this.api.pedido<RespostaAuth>('/api/auth/sessao');
-        this.utilizadorSignal.set({
-          id: res.utilizador.id,
-          nome: res.utilizador.nome,
-          email: res.utilizador.email,
-          password: '',
-        });
-        this.modoServidorSignal.set(true);
+        await this.aplicarSessaoServidor(res.utilizador);
         return;
-      } catch {
-        // Se falhar por token inválido/expirado ou servidor offline, tenta sessão local
+      } catch (erro) {
+        const status = (erro as { status?: number })?.status;
+        if (status === 401) {
+          await Promise.all([
+            this.api.guardarToken(null),
+            this.storage.remover(CHAVE_CACHE_SERVIDOR),
+          ]);
+        } else {
+          // Mantém o utilizador autenticado em modo cache durante Lockdown (423) ou falha de rede
+          const cache = await this.storage.obter<Utilizador | null>(CHAVE_CACHE_SERVIDOR, null);
+          if (cache) {
+            this.utilizadorSignal.set(cache);
+            this.modoServidorSignal.set(true);
+            return;
+          }
+        }
       }
     }
 
@@ -116,14 +125,7 @@ export class AuthService {
       if (res.token) {
         await this.api.guardarToken(res.token);
       }
-      await this.storage.remover(CHAVE_SESSAO);
-      this.utilizadorSignal.set({
-        id: res.utilizador.id,
-        nome: res.utilizador.nome,
-        email: res.utilizador.email,
-        password: '',
-      });
-      this.modoServidorSignal.set(true);
+      await this.aplicarSessaoServidor(res.utilizador);
       return;
     }
 
@@ -161,14 +163,7 @@ export class AuthService {
       if (res.token) {
         await this.api.guardarToken(res.token);
       }
-      await this.storage.remover(CHAVE_SESSAO);
-      this.utilizadorSignal.set({
-        id: res.utilizador.id,
-        nome: res.utilizador.nome,
-        email: res.utilizador.email,
-        password: '',
-      });
-      this.modoServidorSignal.set(true);
+      await this.aplicarSessaoServidor(res.utilizador);
       return;
     }
 
@@ -277,18 +272,30 @@ export class AuthService {
     if (res.token) {
       await this.api.guardarToken(res.token);
     }
-    await this.storage.remover(CHAVE_SESSAO);
-    this.utilizadorSignal.set({
-      id: res.utilizador.id,
-      nome: res.utilizador.nome,
-      email: res.utilizador.email,
+    await this.aplicarSessaoServidor(res.utilizador);
+  }
+
+  private async aplicarSessaoServidor(u: { id: string; nome: string; email: string }): Promise<void> {
+    const utilizador: Utilizador = {
+      id: u.id,
+      nome: u.nome,
+      email: u.email,
       password: '',
-    });
+    };
+    await Promise.all([
+      this.storage.remover(CHAVE_SESSAO),
+      this.storage.guardar(CHAVE_CACHE_SERVIDOR, utilizador),
+    ]);
+    this.utilizadorSignal.set(utilizador);
     this.modoServidorSignal.set(true);
   }
 
   async sair(): Promise<void> {
-    await Promise.all([this.api.guardarToken(null), this.storage.remover(CHAVE_SESSAO)]);
+    await Promise.all([
+      this.api.guardarToken(null),
+      this.storage.remover(CHAVE_SESSAO),
+      this.storage.remover(CHAVE_CACHE_SERVIDOR),
+    ]);
     this.modoServidorSignal.set(false);
     this.utilizadorSignal.set(null);
   }
@@ -305,10 +312,12 @@ export class AuthService {
         metodo: 'PUT',
         corpo: { nome: nomeLimpo },
       });
-      this.utilizadorSignal.set({
+      const atualizado: Utilizador = {
         ...atual,
         nome: res.utilizador.nome,
-      });
+      };
+      this.utilizadorSignal.set(atualizado);
+      await this.storage.guardar(CHAVE_CACHE_SERVIDOR, atualizado);
       return;
     }
 

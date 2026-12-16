@@ -114,11 +114,18 @@ export class ApiServidorService {
   }
 
   async verificarEstado(): Promise<boolean> {
+    let motivoLockdown: string | null = null;
     for (const base of this.candidatos()) {
       try {
         const res = await fetch(`${base}/api/estado`, {
           signal: AbortSignal.timeout(4000),
         });
+        if (res.status === 423) {
+          const dadosLock = (await res.json().catch(() => ({}))) as { erro?: string };
+          motivoLockdown = dadosLock?.erro || 'Servidor bloqueado pelo Guardião Kali A51.';
+          this.urlAtivoSignal.set(base);
+          continue;
+        }
         if (!res.ok) continue;
         const dados = (await res.json()) as EstadoApiResposta;
         this.urlAtivoSignal.set(base);
@@ -132,7 +139,7 @@ export class ApiServidorService {
     }
 
     this.postgresLigadoSignal.set(false);
-    this.erroLigacaoSignal.set('Servidor Livrify desligado.');
+    this.erroLigacaoSignal.set(motivoLockdown ?? 'Servidor Livrify desligado.');
     return false;
   }
 
@@ -162,11 +169,17 @@ export class ApiServidorService {
           body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
         });
 
-        const dados = (await res.json().catch(() => ({}))) as T & { erro?: string };
+        const dados = (await res.json().catch(() => ({}))) as T & { erro?: string; lockdown?: boolean };
         this.urlAtivoSignal.set(base);
 
         if (!res.ok) {
-          throw new Error(dados?.erro || `Erro HTTP ${res.status}`);
+          const erro = new Error(dados?.erro || `Erro HTTP ${res.status}`) as Error & {
+            status?: number;
+            lockdown?: boolean;
+          };
+          erro.status = res.status;
+          erro.lockdown = Boolean(dados?.lockdown);
+          throw erro;
         }
         this.postgresLigadoSignal.set(true);
         this.erroLigacaoSignal.set(null);

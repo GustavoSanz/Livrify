@@ -132,6 +132,12 @@ const pool = temConfigPg
     )
   : null;
 
+if (pool) {
+  pool.on('error', (erro) => {
+    console.warn('[Postgres Pool aviso]:', erro instanceof Error ? erro.message : erro);
+  });
+}
+
 function carregarEnvLocal(caminhoEnv) {
   if (!fs.existsSync(caminhoEnv)) return;
   const conteudo = fs.readFileSync(caminhoEnv, 'utf8');
