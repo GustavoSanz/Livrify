@@ -24,7 +24,7 @@ carregarEnvLocal(path.join(RAIZ_PROJETO, '.env'));
 const OLLAMA_CHAT_URL = (process.env.OLLAMA_CHAT_URL || 'http://127.0.0.1:11434/api/chat').trim();
 const OLLAMA_PRIMARY_CHAT_URL = (process.env.OLLAMA_PRIMARY_CHAT_URL || '').trim();
 const OLLAMA_PRIMARY_TOKEN = (process.env.OLLAMA_PRIMARY_TOKEN || '').trim();
-const OLLAMA_PRIMARY_PING_MS = Number(process.env.OLLAMA_PRIMARY_PING_MS || 1800);
+const OLLAMA_PRIMARY_PING_MS = Number(process.env.OLLAMA_PRIMARY_PING_MS || 2800);
 
 const AUTH_SECRET =
   process.env.LIVRIFY_AUTH_SECRET?.trim() ||
@@ -428,7 +428,7 @@ async function verificarEstadoOllama(forcar = false) {
       const healthUrl = new URL('/health', OLLAMA_PRIMARY_CHAT_URL).toString();
       const resHealth = await fetch(healthUrl, {
         headers: headersToken,
-        signal: AbortSignal.timeout(Math.min(OLLAMA_PRIMARY_PING_MS, 1200)),
+        signal: AbortSignal.timeout(OLLAMA_PRIMARY_PING_MS),
       });
       pcGpuPronto = resHealth.ok;
     } catch {
