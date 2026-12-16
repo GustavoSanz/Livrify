@@ -33,6 +33,89 @@ const AUTH_SECRET =
     .update(`livrify-pg-${process.env.PGDATABASE || 'livrify'}-${process.env.PGPASSWORD || 'local'}`)
     .digest('hex');
 
+const PREFIXO_CIFRA = 'enc:v1:';
+const DATA_KEY = (() => {
+  const bruto = process.env.LIVRIFY_DATA_KEY?.trim() || '';
+  if (/^[0-9a-fA-F]{64}$/.test(bruto)) {
+    return Buffer.from(bruto, 'hex');
+  }
+  if (bruto) {
+    return crypto.createHash('sha256').update(`livrify-data-${bruto}`).digest();
+  }
+  return crypto.createHash('sha256').update(`livrify-data-v1-${AUTH_SECRET}`).digest();
+})();
+const BLIND_INDEX_KEY = crypto.createHmac('sha256', DATA_KEY).update('livrify-blind-index-v1').digest();
+
+function estaCifrado(valor) {
+  return typeof valor === 'string' && valor.startsWith(PREFIXO_CIFRA);
+}
+
+function cifrarTextoSensivel(valor) {
+  if (valor === null || valor === undefined) {
+    return valor;
+  }
+  const texto = String(valor);
+  if (estaCifrado(texto)) {
+    return texto;
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', DATA_KEY, iv);
+  const cifrado = Buffer.concat([cipher.update(texto, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${PREFIXO_CIFRA}${iv.toString('base64url')}:${tag.toString('base64url')}:${cifrado.toString('base64url')}`;
+}
+
+function decifrarTextoSensivel(valor) {
+  if (valor === null || valor === undefined) {
+    return valor;
+  }
+  const texto = String(valor);
+  if (!estaCifrado(texto)) {
+    return texto;
+  }
+  try {
+    const partes = texto.slice(PREFIXO_CIFRA.length).split(':');
+    if (partes.length !== 3) {
+      return '';
+    }
+    const [ivB64, tagB64, dadosB64] = partes;
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const dados = Buffer.from(dadosB64, 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', DATA_KEY, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(dados), decipher.final()]).toString('utf8');
+  } catch (erro) {
+    console.error('[Crypto] Erro ao decifrar campo sensível:', erro.message);
+    return '';
+  }
+}
+
+function gerarIndiceCego(valor) {
+  const texto = String(valor ?? '').trim();
+  if (!texto) {
+    return null;
+  }
+  return crypto.createHmac('sha256', BLIND_INDEX_KEY).update(texto).digest('hex');
+}
+
+function decifrarLinhaUtilizador(row) {
+  if (!row) {
+    return null;
+  }
+  return {
+    ...row,
+    nome: decifrarTextoSensivel(row.nome),
+    email: decifrarTextoSensivel(row.email),
+    ...(Object.prototype.hasOwnProperty.call(row, 'google_sub')
+      ? { google_sub: row.google_sub ? decifrarTextoSensivel(row.google_sub) : null }
+      : {}),
+    ...(Object.prototype.hasOwnProperty.call(row, 'avatar_url')
+      ? { avatar_url: row.avatar_url ? decifrarTextoSensivel(row.avatar_url) : null }
+      : {}),
+  };
+}
+
 const temConfigPg = Boolean(process.env.DATABASE_URL?.trim() || process.env.PGPASSWORD !== undefined);
 
 const pool = temConfigPg
@@ -169,9 +252,20 @@ function validarToken(req) {
 }
 
 async function procurarUtilizadorGoogle(db, { subGoogle, emailGoogle, avatarGoogle }) {
+  const subLimpo = String(subGoogle || '').trim();
+  const emailLimpo = String(emailGoogle || '').trim().toLowerCase();
+  const subHmac = gerarIndiceCego(subLimpo);
+  const emailHmac = gerarIndiceCego(emailLimpo);
+
   const busca = await db.query(
-    'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE google_sub = $1 OR email = $2 LIMIT 1',
-    [subGoogle, emailGoogle],
+    `SELECT id, nome, email, google_sub, avatar_url, minutos_hoje
+     FROM public.utilizadores
+     WHERE ($1::text IS NOT NULL AND google_sub_hmac = $1)
+        OR ($2::text IS NOT NULL AND email_hmac = $2)
+        OR google_sub = $3
+        OR email = $4
+     LIMIT 1`,
+    [subHmac, emailHmac, subLimpo, emailLimpo],
   );
 
   const user = busca.rows[0];
@@ -179,16 +273,33 @@ async function procurarUtilizadorGoogle(db, { subGoogle, emailGoogle, avatarGoog
     return null;
   }
 
+  const nomeDecifrado = decifrarTextoSensivel(user.nome);
+  const emailDecifrado = (decifrarTextoSensivel(user.email) || emailLimpo).trim().toLowerCase();
+  const subDecifrado = (user.google_sub ? decifrarTextoSensivel(user.google_sub) : '') || subLimpo;
+  const avatarDecifrado = avatarGoogle || (user.avatar_url ? decifrarTextoSensivel(user.avatar_url) : null);
+
+  const nomeEnc = estaCifrado(user.nome) ? user.nome : cifrarTextoSensivel(nomeDecifrado);
+  const emailEnc = estaCifrado(user.email) ? user.email : cifrarTextoSensivel(emailDecifrado);
+  const emailHmacGuardado = gerarIndiceCego(emailDecifrado);
+  const subEnc = user.google_sub && estaCifrado(user.google_sub) ? user.google_sub : cifrarTextoSensivel(subDecifrado);
+  const subHmacGuardado = gerarIndiceCego(subDecifrado);
+  const avatarEnc = avatarDecifrado ? cifrarTextoSensivel(avatarDecifrado) : null;
+
   const atualizado = await db.query(
     `UPDATE public.utilizadores
-     SET google_sub = COALESCE(google_sub, $1),
-         avatar_url = COALESCE($2, avatar_url),
+     SET nome = $1,
+         email = $2,
+         email_hmac = COALESCE(email_hmac, $3),
+         google_sub = $4,
+         google_sub_hmac = COALESCE(google_sub_hmac, $5),
+         avatar_url = $6,
+         dados_cifrados = true,
          atualizado_em = now()
-     WHERE id = $3
+     WHERE id = $7
      RETURNING id, nome, email, minutos_hoje`,
-    [subGoogle, avatarGoogle, user.id],
+    [nomeEnc, emailEnc, emailHmacGuardado, subEnc, subHmacGuardado, avatarEnc, user.id],
   );
-  return atualizado.rows[0];
+  return decifrarLinhaUtilizador(atualizado.rows[0]);
 }
 
 async function criarUtilizadorGoogle(db, { subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
@@ -197,13 +308,22 @@ async function criarUtilizadorGoogle(db, { subGoogle, emailGoogle, nomeGoogle, a
     return { user: existente, criada: false };
   }
 
+  const emailLimpo = String(emailGoogle || '').trim().toLowerCase();
+  const subLimpo = String(subGoogle || '').trim();
+  const nomeEnc = cifrarTextoSensivel(String(nomeGoogle || '').trim() || 'Leitor Livrify');
+  const emailEnc = cifrarTextoSensivel(emailLimpo);
+  const emailHmac = gerarIndiceCego(emailLimpo);
+  const subEnc = cifrarTextoSensivel(subLimpo);
+  const subHmac = gerarIndiceCego(subLimpo);
+  const avatarEnc = avatarGoogle ? cifrarTextoSensivel(String(avatarGoogle)) : null;
+
   const inserido = await db.query(
-    `INSERT INTO public.utilizadores (nome, email, google_sub, avatar_url)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO public.utilizadores (nome, email, email_hmac, google_sub, google_sub_hmac, avatar_url, dados_cifrados)
+     VALUES ($1, $2, $3, $4, $5, $6, true)
      RETURNING id, nome, email, minutos_hoje`,
-    [nomeGoogle, emailGoogle, subGoogle, avatarGoogle],
+    [nomeEnc, emailEnc, emailHmac, subEnc, subHmac, avatarEnc],
   );
-  return { user: inserido.rows[0], criada: true };
+  return { user: decifrarLinhaUtilizador(inserido.rows[0]), criada: true };
 }
 
 function gerarRegistoTokenGoogle({ subGoogle, emailGoogle, nomeGoogle, avatarGoogle }) {
@@ -325,10 +445,10 @@ async function upsertNota(db, userId, nota) {
   await db.query(
     `INSERT INTO public.notas_textbook (
       id, user_id, livro_id, livro_titulo, livro_autor, livro_capa,
-      citacao, comentario, tags, tipo, criada_em, atualizada_em
+      citacao, comentario, tags, tipo, dados_cifrados, criada_em, atualizada_em
     ) VALUES (
       $1::uuid, $2::uuid, $3, $4, $5, $6,
-      $7, $8, $9::text[], $10, $11::timestamptz, $12::timestamptz
+      $7, $8, $9::text[], $10, true, $11::timestamptz, $12::timestamptz
     )
     ON CONFLICT (id) DO UPDATE SET
       livro_id = EXCLUDED.livro_id,
@@ -339,6 +459,7 @@ async function upsertNota(db, userId, nota) {
       comentario = EXCLUDED.comentario,
       tags = EXCLUDED.tags,
       tipo = EXCLUDED.tipo,
+      dados_cifrados = true,
       atualizada_em = EXCLUDED.atualizada_em
     WHERE public.notas_textbook.user_id = EXCLUDED.user_id`,
     [
@@ -348,8 +469,8 @@ async function upsertNota(db, userId, nota) {
       String(nota.livroTitulo),
       String(nota.livroAutor),
       String(nota.livroCapa || 'assets/shapes.svg'),
-      String(nota.citacao),
-      String(nota.comentario || ''),
+      cifrarTextoSensivel(String(nota.citacao || '')),
+      cifrarTextoSensivel(String(nota.comentario || '')),
       Array.isArray(nota.tags) ? nota.tags.map(String) : [],
       nota.tipo === 'nota' ? 'nota' : 'destaque',
       nota.criadaEm || new Date().toISOString(),
@@ -365,8 +486,8 @@ function linhaParaNota(row) {
     livroTitulo: row.livro_titulo,
     livroAutor: row.livro_autor,
     livroCapa: row.livro_capa,
-    citacao: row.citacao,
-    comentario: row.comentario,
+    citacao: decifrarTextoSensivel(row.citacao),
+    comentario: decifrarTextoSensivel(row.comentario),
     tags: Array.isArray(row.tags) ? row.tags : [],
     tipo: row.tipo,
     criadaEm: new Date(row.criada_em).toISOString(),
@@ -1251,7 +1372,11 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       return true;
     }
 
-    const existe = await db.query('SELECT id FROM public.utilizadores WHERE email = $1', [emailLimpo]);
+    const emailHmac = gerarIndiceCego(emailLimpo);
+    const existe = await db.query(
+      'SELECT id FROM public.utilizadores WHERE email_hmac = $1 OR email = $2 LIMIT 1',
+      [emailHmac, emailLimpo],
+    );
     if (existe.rowCount > 0) {
       responderJson(res, 409, { erro: 'Já existe uma conta com este email.' });
       return true;
@@ -1259,12 +1384,12 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
 
     const passwordHash = gerarHashPassword(pass);
     const inserido = await db.query(
-      `INSERT INTO public.utilizadores (nome, email, password_hash)
-       VALUES ($1, $2, $3)
+      `INSERT INTO public.utilizadores (nome, email, email_hmac, password_hash, dados_cifrados)
+       VALUES ($1, $2, $3, $4, true)
        RETURNING id, nome, email, minutos_hoje`,
-      [nomeLimpo, emailLimpo, passwordHash],
+      [cifrarTextoSensivel(nomeLimpo), cifrarTextoSensivel(emailLimpo), emailHmac, passwordHash],
     );
-    const user = inserido.rows[0];
+    const user = decifrarLinhaUtilizador(inserido.rows[0]);
     responderJson(res, 201, {
       token: criarToken(user.id),
       utilizador: {
@@ -1285,11 +1410,12 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     const emailLimpo = String(email || '').trim().toLowerCase();
     const pass = String(password || '');
 
+    const emailHmac = gerarIndiceCego(emailLimpo);
     const busca = await db.query(
-      'SELECT id, nome, email, password_hash, minutos_hoje FROM public.utilizadores WHERE email = $1',
-      [emailLimpo],
+      'SELECT id, nome, email, password_hash, minutos_hoje FROM public.utilizadores WHERE email_hmac = $1 OR email = $2 LIMIT 1',
+      [emailHmac, emailLimpo],
     );
-    const user = busca.rows[0];
+    const user = decifrarLinhaUtilizador(busca.rows[0]);
     if (user && !user.password_hash) {
       responderJson(res, 401, { erro: 'Esta conta usa início de sessão com Google.' });
       return true;
@@ -1654,7 +1780,7 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       'SELECT id, nome, email, minutos_hoje FROM public.utilizadores WHERE id = $1',
       [userId],
     );
-    const user = busca.rows[0];
+    const user = decifrarLinhaUtilizador(busca.rows[0]);
     if (!user) {
       responderJson(res, 401, { erro: 'Utilizador não encontrado.' });
       return true;
@@ -1685,12 +1811,12 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     }
 
     const resDb = await db.query(
-      `UPDATE public.utilizadores SET nome = $1, atualizado_em = now()
+      `UPDATE public.utilizadores SET nome = $1, dados_cifrados = true, atualizado_em = now()
        WHERE id = $2
        RETURNING id, nome, email, minutos_hoje`,
-      [nomeLimpo, userId],
+      [cifrarTextoSensivel(nomeLimpo), userId],
     );
-    const user = resDb.rows[0];
+    const user = decifrarLinhaUtilizador(resDb.rows[0]);
     responderJson(res, 200, {
       utilizador: {
         id: user.id,
@@ -2097,6 +2223,85 @@ const servidor = http.createServer(async (req, res) => {
   }
 });
 
+async function migrarDadosSensitivosPostgres(db) {
+  const utilizadoresPendentes = await db.query(
+    `SELECT id, nome, email, email_hmac, google_sub, google_sub_hmac, avatar_url, dados_cifrados
+     FROM public.utilizadores
+     WHERE dados_cifrados = false
+        OR email_hmac IS NULL
+        OR nome NOT LIKE 'enc:v1:%'
+        OR email NOT LIKE 'enc:v1:%'
+        OR (google_sub IS NOT NULL AND google_sub NOT LIKE 'enc:v1:%')
+        OR (google_sub IS NOT NULL AND google_sub_hmac IS NULL)
+        OR (avatar_url IS NOT NULL AND avatar_url <> '' AND avatar_url NOT LIKE 'enc:v1:%')`,
+  );
+
+  let utilizadoresMigrados = 0;
+  for (const row of utilizadoresPendentes.rows) {
+    const nomePlain = decifrarTextoSensivel(row.nome);
+    const emailPlain = decifrarTextoSensivel(row.email).trim().toLowerCase();
+    const subPlain = row.google_sub ? decifrarTextoSensivel(row.google_sub).trim() : null;
+    const avatarPlain = row.avatar_url ? decifrarTextoSensivel(row.avatar_url).trim() : null;
+
+    const nomeEnc = estaCifrado(row.nome) ? row.nome : cifrarTextoSensivel(nomePlain);
+    const emailEnc = estaCifrado(row.email) ? row.email : cifrarTextoSensivel(emailPlain);
+    const emailHmac = gerarIndiceCego(emailPlain);
+    const subEnc = subPlain ? (estaCifrado(row.google_sub) ? row.google_sub : cifrarTextoSensivel(subPlain)) : null;
+    const subHmac = subPlain ? gerarIndiceCego(subPlain) : null;
+    const avatarEnc = avatarPlain
+      ? estaCifrado(row.avatar_url)
+        ? row.avatar_url
+        : cifrarTextoSensivel(avatarPlain)
+      : null;
+
+    await db.query(
+      `UPDATE public.utilizadores
+       SET nome = $1,
+           email = $2,
+           email_hmac = $3,
+           google_sub = $4,
+           google_sub_hmac = $5,
+           avatar_url = $6,
+           dados_cifrados = true
+       WHERE id = $7`,
+      [nomeEnc, emailEnc, emailHmac, subEnc, subHmac, avatarEnc, row.id],
+    );
+    utilizadoresMigrados += 1;
+  }
+
+  const notasPendentes = await db.query(
+    `SELECT id, citacao, comentario
+     FROM public.notas_textbook
+     WHERE dados_cifrados = false
+        OR citacao NOT LIKE 'enc:v1:%'
+        OR comentario NOT LIKE 'enc:v1:%'`,
+  );
+
+  let notasMigradas = 0;
+  for (const row of notasPendentes.rows) {
+    const citacaoEnc = estaCifrado(row.citacao) ? row.citacao : cifrarTextoSensivel(String(row.citacao || ''));
+    const comentarioEnc = estaCifrado(row.comentario)
+      ? row.comentario
+      : cifrarTextoSensivel(String(row.comentario || ''));
+
+    await db.query(
+      `UPDATE public.notas_textbook
+       SET citacao = $1,
+           comentario = $2,
+           dados_cifrados = true
+       WHERE id = $3`,
+      [citacaoEnc, comentarioEnc, row.id],
+    );
+    notasMigradas += 1;
+  }
+
+  if (utilizadoresMigrados > 0 || notasMigradas > 0) {
+    console.log(
+      `[Postgres/Crypto] AES-256-GCM aplicado a ${utilizadoresMigrados} utilizador(es) e ${notasMigradas} nota(s).`,
+    );
+  }
+}
+
 async function garantirMigracoesPostgres() {
   if (!pool) return;
   try {
@@ -2104,7 +2309,13 @@ async function garantirMigracoesPostgres() {
       ALTER TABLE IF EXISTS public.utilizadores
         ALTER COLUMN password_hash DROP NOT NULL,
         ADD COLUMN IF NOT EXISTS google_sub text UNIQUE,
-        ADD COLUMN IF NOT EXISTS avatar_url text;
+        ADD COLUMN IF NOT EXISTS avatar_url text,
+        ADD COLUMN IF NOT EXISTS email_hmac text UNIQUE,
+        ADD COLUMN IF NOT EXISTS google_sub_hmac text UNIQUE,
+        ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false;
+
+      ALTER TABLE IF EXISTS public.notas_textbook
+        ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false;
 
       CREATE TABLE IF NOT EXISTS public.app_versoes (
         version_code integer PRIMARY KEY,
@@ -2115,6 +2326,7 @@ async function garantirMigracoesPostgres() {
         criado_em timestamptz NOT NULL DEFAULT now()
       );
     `);
+    await migrarDadosSensitivosPostgres(pool);
   } catch (erro) {
     console.warn('Aviso ao validar colunas PostgreSQL:', erro instanceof Error ? erro.message : erro);
   }

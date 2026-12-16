@@ -71,3 +71,73 @@
   font-size: 1rem;
   flex-shrink: 0;
 }
+
+
+.infra-subtitulo {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  color: var(--livrify-texto-suave);
+}
+
+.infra-creditos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.7rem;
+}
+
+.infra-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.55rem;
+  padding: 0.85rem 0.7rem;
+  border-radius: 16px;
+  background: var(--livrify-superficie-quente, #fff8ee);
+  border: 1px solid color-mix(in srgb, var(--livrify-borda) 34%, transparent);
+  box-shadow: 0 4px 12px rgba(56, 46, 33, 0.06);
+}
+
+.infra-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid color-mix(in srgb, var(--livrify-borda) 40%, transparent);
+  box-shadow: 0 3px 8px rgba(35, 29, 21, 0.14);
+}
+
+.infra-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.infra-tag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--livrify-pilula-bege, #dfd3c2);
+  color: var(--livrify-link, #382e21);
+}
+
+.infra-card--kali .infra-tag {
+  background: var(--livrify-destaque-caixa, #382e21);
+  color: #fff8ee;
+}
+
+.infra-nome {
+  font-size: 0.96rem;
+  line-height: 1.2;
+  color: var(--livrify-texto);
+}
+
+.infra-desc {
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--livrify-texto-suave);
+}
