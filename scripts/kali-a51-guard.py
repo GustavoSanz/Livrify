@@ -114,7 +114,7 @@ except ImportError:
             _lib.EVP_CIPHER_CTX_free(ctx)
 
 
-def request_api(cfg: dict, path: str, method: str = "GET", body: dict | None = None) -> dict:
+def request_api(cfg: dict, path: str, method: str = "GET", body: dict | None = None, timeout: int = 15) -> dict:
     headers = {"Authorization": f"Bearer {cfg['bearer_token']}"}
     data = None
     if body is not None:
@@ -126,7 +126,7 @@ def request_api(cfg: dict, path: str, method: str = "GET", body: dict | None = N
         url = base.rstrip("/") + path
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
             last_err = e
@@ -157,16 +157,20 @@ def fetch_knowledge(cfg: dict, aes_key: bytes):
 
 
 def set_stoppstore_lockdown(cfg: dict, aes_key: bytes, locked: bool, reason: str = ""):
-    motivo = reason.strip() or ("Bloqueio preventivo ativado pelo Guardião Kali A51" if locked else "Desbloqueado pelo Guardião Kali A51")
+    motivo = reason.strip() or ("Bloqueio total ativado pelo Guardião Kali A51" if locked else "Desbloqueado pelo Guardião Kali A51")
     envelope = encrypt_json(aes_key, {
         "locked": bool(locked),
         "reason": motivo,
         "actor": "kali-a51-nethunter",
     })
-    resp = request_api(cfg, "/api/a51/lockdown", "POST", {"enc": envelope})
+    resp = request_api(cfg, "/api/a51/lockdown", "POST", {"enc": envelope}, timeout=40)
     ack = decrypt_json(aes_key, resp["enc"])
-    estado = "LOCKDOWN ATIVO 🔒" if ack.get("locked") else "DESBLOQUEADO 🔓"
-    print(f"\n[+] StoppStore-Admin: {estado} | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
+    estado = "SANTUÁRIO SELADO / LOCKDOWN TOTAL 🔒" if ack.get("locked") else "SANTUÁRIO DESBLOQUEADO 🔓"
+    ctrs = ack.get("containers") or []
+    print(f"\n[+] BinaOS: {estado} | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
+    if ctrs:
+        acao = "Bloqueados (Pausados)" if ack.get("locked") else "Reativados"
+        print(f"    Contentores {acao}: {', '.join(ctrs)}")
 
 
 def run_scan_and_report(cfg: dict, aes_key: bytes):
