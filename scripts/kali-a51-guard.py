@@ -208,7 +208,8 @@ def set_stoppstore_lockdown(cfg: dict, aes_key: bytes, locked: bool, reason: str
             lk = pub.get("lockdown") or {}
             print(f"\n[+] Biometria confirmada pelo Nothing Phone — SANTUÁRIO DESBLOQUEADO 🔓 ({lk.get('updated_at')})!")
             return
-    raise TimeoutError("Tempo esgotado a aguardar confirmação biométrica no Nothing Phone.")
+    print("\n[!] Tempo esgotado (180s) a aguardar confirmação biométrica no Nothing Phone.", file=sys.stderr)
+    sys.exit(1)
 
 
 def pair_nothing_phone(cfg: dict, aes_key: bytes, label: str = ""):
