@@ -7,8 +7,9 @@ Uso:
   python3 kali-a51-guard.py --fetch          # Obtém e mostra auditoria de segurança do bina-server
   python3 kali-a51-guard.py --scan           # Executa Nmap ao servidor e envia relatório encriptado
   python3 kali-a51-guard.py --guard          # Executa --scan seguido de --fetch
-  python3 kali-a51-guard.py --lockdown       # Bloqueia publicações no StoppStore-Admin via A51
-  python3 kali-a51-guard.py --unlock         # Desbloqueia publicações no StoppStore-Admin
+  python3 kali-a51-guard.py --lockdown       # Bloqueia tudo (sites + contentores + StoppStore)
+  python3 kali-a51-guard.py --unlock         # Pede aprovação biométrica no Nothing Phone para desbloquear
+  python3 kali-a51-guard.py --pair-phone     # Gera link único para registar biometria do Nothing Phone
 """
 
 import argparse
@@ -164,19 +165,52 @@ def fetch_knowledge(cfg: dict, aes_key: bytes):
 
 def set_stoppstore_lockdown(cfg: dict, aes_key: bytes, locked: bool, reason: str = ""):
     motivo = reason.strip() or ("Bloqueio total ativado pelo Guardião Kali A51" if locked else "Desbloqueado pelo Guardião Kali A51")
-    envelope = encrypt_json(aes_key, {
-        "locked": bool(locked),
-        "reason": motivo,
-        "actor": "kali-a51-nethunter",
-    })
-    resp = request_api(cfg, "/api/a51/lockdown", "POST", {"enc": envelope}, timeout=40)
+    if locked:
+        envelope = encrypt_json(aes_key, {
+            "locked": True,
+            "reason": motivo,
+            "actor": "kali-a51-nethunter",
+        })
+        resp = request_api(cfg, "/api/a51/lockdown", "POST", {"enc": envelope}, timeout=40)
+        ack = decrypt_json(aes_key, resp["enc"])
+        ctrs = ack.get("containers") or []
+        print(f"\n[+] BinaOS: SANTUÁRIO SELADO / LOCKDOWN TOTAL 🔒 | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
+        if ctrs:
+            print(f"    Contentores Bloqueados (Pausados): {', '.join(ctrs)}")
+        return
+
+    envelope = encrypt_json(aes_key, {"reason": motivo, "actor": "kali-a51-nethunter"})
+    resp = request_api(cfg, "/api/a51/unlock-request", "POST", {"enc": envelope}, timeout=40)
     ack = decrypt_json(aes_key, resp["enc"])
-    estado = "SANTUÁRIO SELADO / LOCKDOWN TOTAL 🔒" if ack.get("locked") else "SANTUÁRIO DESBLOQUEADO 🔓"
-    ctrs = ack.get("containers") or []
-    print(f"\n[+] BinaOS: {estado} | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
-    if ctrs:
-        acao = "Bloqueados (Pausados)" if ack.get("locked") else "Reativados"
-        print(f"    Contentores {acao}: {', '.join(ctrs)}")
+    if not ack.get("biometric_required"):
+        ctrs = ack.get("containers") or []
+        print(f"\n[+] BinaOS: SANTUÁRIO DESBLOQUEADO 🔓 | Motivo: {ack.get('reason')} | Hora: {ack.get('updated_at')}")
+        if ctrs:
+            print(f"    Contentores Reativados: {', '.join(ctrs)}")
+        return
+
+    unlock_url = ack.get("unlock_url") or "https://bina-server.taila8ef3d.ts.net/a51-sec/unlock"
+    print("\n[*] Biometria obrigatória no Nothing Phone para levantar o Véu!")
+    print(f"[*] Toca na tela de bloqueio ou abre no Nothing Phone:\n    {unlock_url}")
+    print("[*] A aguardar a tua impressão digital (até 120s)...")
+    for _ in range(80):
+        time.sleep(1.5)
+        pub = _probe_public_status(cfg)
+        if pub is not None and not (pub.get("lockdown") or {}).get("locked"):
+            lk = pub.get("lockdown") or {}
+            print(f"\n[+] Biometria confirmada pelo Nothing Phone — SANTUÁRIO DESBLOQUEADO 🔓 ({lk.get('updated_at')})!")
+            return
+    raise TimeoutError("Tempo esgotado a aguardar confirmação biométrica no Nothing Phone.")
+
+
+def pair_nothing_phone(cfg: dict, aes_key: bytes, label: str = ""):
+    envelope = encrypt_json(aes_key, {"label": label.strip() or "Nothing Phone (Gustavo)"})
+    resp = request_api(cfg, "/api/a51/webauthn/pair-token", "POST", {"enc": envelope}, timeout=12)
+    ack = decrypt_json(aes_key, resp["enc"])
+    url = f"https://bina-server.taila8ef3d.ts.net/a51-sec/passkey?pair={ack['pair_token']}"
+    print("\n[+] Link único de emparelhamento biométrico (válido por 15 min):")
+    print(f"    {url}\n")
+    print("Abre esse link no Chrome do teu Nothing Phone e confirma com a impressão digital.")
 
 
 def run_scan_and_report(cfg: dict, aes_key: bytes):
@@ -557,6 +591,7 @@ def main():
     parser.add_argument("--guard", action="store_true")
     parser.add_argument("--lockdown", action="store_true")
     parser.add_argument("--unlock", action="store_true")
+    parser.add_argument("--pair-phone", action="store_true")
     parser.add_argument("--sync-vault", action="store_true")
     parser.add_argument("--verify-github", action="store_true")
     parser.add_argument("--watch", action="store_true")
@@ -576,6 +611,10 @@ def main():
     if args.lockdown and args.unlock:
         print("Escolhe --lockdown ou --unlock (não ambos).", file=sys.stderr)
         sys.exit(1)
+
+    if args.pair_phone:
+        pair_nothing_phone(cfg, aes_key, args.reason)
+        return
 
     if args.lockdown:
         set_stoppstore_lockdown(cfg, aes_key, True, args.reason)
@@ -599,7 +638,7 @@ def main():
 
     if args.scan or args.guard:
         run_scan_and_report(cfg, aes_key)
-    if args.fetch or args.guard or (not args.scan and not args.fetch and not args.lockdown and not args.unlock and not args.sync_vault and not args.verify_github):
+    if args.fetch or args.guard or (not args.scan and not args.fetch and not args.lockdown and not args.unlock and not args.sync_vault and not args.verify_github and not args.pair_phone):
         fetch_knowledge(cfg, aes_key)
 
 
