@@ -1237,11 +1237,6 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     return true;
   }
 
-  if (rota === '/ia-estado' && req.method === 'GET') {
-    responderJson(res, 200, await verificarEstadoOllama(true));
-    return true;
-  }
-
   if (rota === '/api/auth/registar' && req.method === 'POST') {
     const db = exigirPool(res);
     if (!db) return true;
@@ -1930,6 +1925,11 @@ const servidor = http.createServer(async (req, res) => {
       cabecalhosCors(res, 'text/plain; charset=utf-8');
       res.writeHead(200);
       res.end(limpo);
+      return;
+    }
+
+    if (rota === '/ia-estado' && req.method === 'GET') {
+      responderJson(res, 200, await verificarEstadoOllama(true));
       return;
     }
 
