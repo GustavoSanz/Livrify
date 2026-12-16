@@ -190,10 +190,18 @@ def set_stoppstore_lockdown(cfg: dict, aes_key: bytes, locked: bool, reason: str
         return
 
     unlock_url = ack.get("unlock_url") or "https://bina-server.taila8ef3d.ts.net/a51-sec/unlock"
+    push_info = ack.get("push") if isinstance(ack.get("push"), dict) else {}
     print("\n[*] Biometria obrigatória no Nothing Phone para levantar o Véu!")
-    print(f"[*] Toca na tela de bloqueio ou abre no Nothing Phone:\n    {unlock_url}")
-    print("[*] A aguardar a tua impressão digital (até 120s)...")
-    for _ in range(80):
+    if int(push_info.get("sent") or 0) > 0:
+        print(f"[+] Notificação Push enviada para o Nothing Phone ({push_info.get('sent')}/{push_info.get('total')})!")
+    elif int(push_info.get("total") or 0) == 0:
+        print("[!] Notificações Push ainda não ativadas no Nothing Phone — abre o link abaixo e toca em 'Ativar Notificações neste Telemóvel'.")
+    else:
+        errs = "; ".join(push_info.get("errors") or [])
+        print(f"[!] Aviso Push: {errs or 'não foi possível entregar a notificação'}")
+    print(f"[*] Link direto no Nothing Phone:\n    {unlock_url}")
+    print("[*] A aguardar a tua impressão digital (até 180s)...")
+    for _ in range(120):
         time.sleep(1.5)
         pub = _probe_public_status(cfg)
         if pub is not None and not (pub.get("lockdown") or {}).get("locked"):
