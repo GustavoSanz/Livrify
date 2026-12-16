@@ -15,11 +15,17 @@ import argparse
 import base64
 import ctypes
 import ctypes.util
+import hashlib
+import html
+import http.server
 import json
 import os
 import re
+import socketserver
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -201,6 +207,346 @@ def run_scan_and_report(cfg: dict, aes_key: bytes):
     resp = request_api(cfg, "/api/a51/report", "POST", {"enc": envelope})
     ack = decrypt_json(aes_key, resp["enc"])
     print(f"[+] Relatório cifrado enviado! Guardado em {ack.get('stored')} | Portas: {ack.get('open_ports_count')} | Alertas: {ack.get('alerts_count')}")
+    return found_ports, alerts, ack
+
+
+def _vault_paths(config_path: str) -> tuple[str, str, str]:
+    base = os.path.join(os.path.dirname(os.path.abspath(config_path)), "vault")
+    bdir = os.path.join(base, "backups")
+    os.makedirs(bdir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(base, 0o700)
+        os.chmod(bdir, 0o700)
+    except OSError:
+        pass
+    return base, bdir, os.path.join(base, "state.enc")
+
+
+def load_vault_state(aes_key: bytes, config_path: str) -> dict:
+    _, _, st_path = _vault_paths(config_path)
+    if os.path.isfile(st_path):
+        try:
+            with open(st_path, "r", encoding="utf-8") as f:
+                return decrypt_json(aes_key, f.read().strip())
+        except Exception:
+            pass
+    return {
+        "server_was_offline": False,
+        "offline_since": None,
+        "last_online_at": None,
+        "last_backup": None,
+        "last_backup_sync_ts": 0,
+        "github_status": "Não verificado",
+        "github_alert": None,
+        "trusted_stoppstore": None,
+        "events": [],
+    }
+
+
+def save_vault_state(aes_key: bytes, config_path: str, state: dict):
+    _, _, st_path = _vault_paths(config_path)
+    events = list(state.get("events") or [])[-25:]
+    state["events"] = events
+    tmp = st_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(encrypt_json(aes_key, state))
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, st_path)
+
+
+def add_event(state: dict, msg: str):
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    events = list(state.get("events") or [])
+    events.append(f"[{ts}] {msg}")
+    state["events"] = events[-25:]
+
+
+def sync_vault(cfg: dict, aes_key: bytes, config_path: str, state: dict | None = None) -> dict:
+    st = state if state is not None else load_vault_state(aes_key, config_path)
+    _, bdir, _ = _vault_paths(config_path)
+
+    resp_k = request_api(cfg, "/api/a51/knowledge", "GET", timeout=12)
+    info = decrypt_json(aes_key, resp_k["enc"])
+    if isinstance(info.get("stoppstore_trusted"), dict):
+        st["trusted_stoppstore"] = info["stoppstore_trusted"]
+
+    resp_b = request_api(cfg, "/api/a51/latest-backup", "GET", timeout=25)
+    bk = decrypt_json(aes_key, resp_b["enc"])
+    fname = os.path.basename(str(bk.get("filename") or ""))
+    if fname and bk.get("data_b64"):
+        raw = base64.b64decode(bk["data_b64"])
+        digest = hashlib.sha256(raw).hexdigest()
+        if bk.get("sha256") and digest != bk["sha256"]:
+            raise ValueError("SHA-256 do backup recebido não confere!")
+        dest = os.path.join(bdir, fname)
+        tmp = dest + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(raw)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, dest)
+        all_bks = sorted([x for x in os.listdir(bdir) if x.endswith(".sql.gz.enc")], reverse=True)
+        for old in all_bks[5:]:
+            try:
+                os.remove(os.path.join(bdir, old))
+            except OSError:
+                pass
+        st["last_backup"] = {
+            "filename": fname,
+            "size_mb": round(len(raw) / (1024 * 1024), 2),
+            "sha256": digest,
+            "synced_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        st["last_backup_sync_ts"] = int(time.time())
+        add_event(st, f"Cofre sincronizado: {fname} ({st['last_backup']['size_mb']} MB, AES-256)")
+        print(f"[+] Cofre A51 sincronizado: {dest} ({st['last_backup']['size_mb']} MB)")
+
+    save_vault_state(aes_key, config_path, st)
+    return st
+
+
+def verify_github_stoppstore(
+    cfg: dict,
+    aes_key: bytes,
+    config_path: str,
+    state: dict | None = None,
+    server_online: bool = False,
+    lock_on_tamper: bool = False,
+) -> tuple[bool, str]:
+    st = state if state is not None else load_vault_state(aes_key, config_path)
+    trusted = st.get("trusted_stoppstore")
+
+    if server_online:
+        try:
+            resp_k = request_api(cfg, "/api/a51/knowledge", "GET", timeout=10)
+            info = decrypt_json(aes_key, resp_k["enc"])
+            if isinstance(info.get("stoppstore_trusted"), dict):
+                trusted = info["stoppstore_trusted"]
+                st["trusted_stoppstore"] = trusted
+        except Exception:
+            pass
+
+    if not isinstance(trusted, dict) or not trusted.get("apps_sha256"):
+        msg = "Sem referência confiável guardada ainda (corre --sync-vault com servidor online)"
+        st["github_status"] = msg
+        save_vault_state(aes_key, config_path, st)
+        return True, msg
+
+    issues = []
+    allowed_prefixes = (
+        "https://raw.githubusercontent.com/GustavoSanz/Stopp-Store/",
+        "https://bina-server.taila8ef3d.ts.net/",
+    )
+    try:
+        sv_url = "https://raw.githubusercontent.com/GustavoSanz/Stopp-Store/main/store-version.json?t=" + str(int(time.time()))
+        raw_sv = urllib.request.urlopen(sv_url, timeout=12).read()
+        sv = json.loads(raw_sv.decode("utf-8"))
+        sv_sha = hashlib.sha256(raw_sv).hexdigest()
+        sv_gen = str(sv.get("generated_at") or "")
+        tr_gen = str(trusted.get("generated_at") or "")
+
+        if tr_gen and sv_gen and sv_gen < tr_gen:
+            msg = f"A aguardar propagação CDN do GitHub ({sv_gen} < {tr_gen})"
+            st["github_status"] = msg
+            save_vault_state(aes_key, config_path, st)
+            return True, msg
+
+        if trusted.get("store_version_sha256") and sv_sha != trusted["store_version_sha256"]:
+            issues.append("store-version.json no GitHub difere do manifesto confiável do bina-server")
+
+        gh_apps = {(a.get("package_name") or a.get("id")): a for a in sv.get("catalog", []) if isinstance(a, dict)}
+        for pkg, ref in (trusted.get("apps_sha256") or {}).items():
+            cur = gh_apps.get(pkg)
+            if not cur:
+                issues.append(f"App {pkg} desapareceu do GitHub")
+                continue
+            dl = str(cur.get("download_url") or "")
+            if dl and not dl.startswith(allowed_prefixes):
+                issues.append(f"URL suspeita em {pkg}: {dl}")
+            cur_patches = cur.get("patches") or []
+            cur_sha = str((cur_patches[0].get("sha256") if cur_patches else "") or "").strip()
+            ref_sha = str(ref.get("sha256") or "").strip()
+            if ref_sha and cur_sha != ref_sha:
+                issues.append(f"SHA-256 do pacote {pkg} alterado no GitHub")
+    except Exception as e:
+        msg = f"Aviso ao consultar GitHub: {e}"
+        st["github_status"] = msg
+        save_vault_state(aes_key, config_path, st)
+        return True, msg
+
+    if issues:
+        detail = "; ".join(issues)
+        st["github_status"] = f"ALERTA: {detail}"
+        st["github_alert"] = detail
+        add_event(st, f"TAMPERING GITHUB DETETADO: {detail}")
+        save_vault_state(aes_key, config_path, st)
+        print(f"[!] ALERTA GITHUB STOPP-STORE: {detail}")
+        if lock_on_tamper and server_online:
+            try:
+                set_stoppstore_lockdown(cfg, aes_key, True, f"ALERTA GITHUB: {detail}")
+            except Exception as e:
+                add_event(st, f"Falha ao ativar lockdown após alerta GitHub: {e}")
+                save_vault_state(aes_key, config_path, st)
+        return False, detail
+
+    msg = "Integridade OK (manifesto e SHA-256 conferem)"
+    st["github_status"] = msg
+    st["github_alert"] = None
+    save_vault_state(aes_key, config_path, st)
+    return True, msg
+
+
+def _probe_public_status(cfg: dict) -> dict | None:
+    for base in cfg.get("server_urls", []):
+        url = base.rstrip("/") + "/api/a51/public-status"
+        try:
+            with urllib.request.urlopen(url, timeout=4) as r:
+                if r.status == 200:
+                    return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            pass
+    return None
+
+
+def start_contingency_server(port: int, cfg: dict, aes_key: bytes, config_path: str, lock: threading.Lock):
+    class ContingencyHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            with lock:
+                st = load_vault_state(aes_key, config_path)
+            _, bdir, _ = _vault_paths(config_path)
+            bk_count = len([x for x in os.listdir(bdir) if x.endswith(".sql.gz.enc")]) if os.path.isdir(bdir) else 0
+            if self.path.startswith("/api/status"):
+                body = json.dumps({
+                    "sentinel": "Kali A51 NetHunter (Modo Rigoroso)",
+                    "server_was_offline": st.get("server_was_offline"),
+                    "offline_since": st.get("offline_since"),
+                    "last_online_at": st.get("last_online_at"),
+                    "backups_in_vault": bk_count,
+                    "last_backup": st.get("last_backup"),
+                    "github_status": st.get("github_status"),
+                    "events": st.get("events", [])[-10:],
+                }, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            was_off = bool(st.get("server_was_offline"))
+            last_bk = st.get("last_backup") or {}
+            ev_html = "".join(f"<li>{html.escape(e)}</li>" for e in reversed(st.get("events", [])[-8:]))
+            page = f"""<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="15"><title>Kali A51 // Sentinela de Contingência</title>
+<style>
+body{{font-family:Georgia,serif;background:radial-gradient(circle at 50% 0%,#260a16,#07060a);color:#f4eef2;margin:0;padding:24px;}}
+.card{{max-width:680px;margin:0 auto;background:rgba(20,10,18,0.92);border:1px solid rgba(200,29,78,0.5);padding:24px;box-shadow:0 0 40px rgba(200,29,78,0.25);}}
+h1{{font-size:1.35rem;letter-spacing:3px;text-transform:uppercase;margin:0 0 6px;}}
+.badge{{display:inline-block;padding:4px 10px;font-family:sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:1.5px;margin-bottom:14px;background:{'rgba(239,68,68,0.25)' if was_off else 'rgba(94,234,212,0.18)'};color:{'#fca5a5' if was_off else '#5eead4'};border:1px solid currentColor;}}
+p,li{{font-family:sans-serif;font-size:0.88rem;line-height:1.5;color:#d6ccd3;}}
+code{{background:rgba(255,255,255,0.08);padding:2px 6px;}}
+</style></head><body><main class="card">
+<h1>SENTINELA KALI A51 // MODO RIGOROSO</h1>
+<div class="badge">{'SERVIDOR PRINCIPAL OFFLINE · AUTO-LOCKDOWN ARMADO 🔒' if was_off else 'BINA-SERVER ONLINE · VIGÍLIA ATIVA ✅'}</div>
+<p><strong>Offline desde:</strong> {html.escape(str(st.get('offline_since') or '--'))} &middot; <strong>Último contacto:</strong> {html.escape(str(st.get('last_online_at') or '--'))}</p>
+<p><strong>Cofre no A51 ({bk_count} backup(s)):</strong> <code>{html.escape(str(last_bk.get('filename') or 'Nenhum'))}</code> ({html.escape(str(last_bk.get('size_mb') or 0))} MB)</p>
+<p><strong>StoppStore GitHub:</strong> {html.escape(str(st.get('github_status') or '--'))}</p>
+<hr style="border-color:rgba(244,238,242,0.12);margin:14px 0;">
+<strong style="font-family:sans-serif;font-size:0.8rem;letter-spacing:2px;">CRÓNICAS DA SENTINELA</strong>
+<ul>{ev_html}</ul>
+</main></body></html>""".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, format, *args):
+            pass
+
+    class ThreadingHTTP(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    srv = ThreadingHTTP(("0.0.0.0", port), ContingencyHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    print(f"[*] Painel de Contingência Kali A51 ativo em http://0.0.0.0:{port}/")
+    return srv
+
+
+def run_strict_watch(cfg: dict, aes_key: bytes, config_path: str, interval: int = 15, port: int = 9002):
+    state_lock = threading.Lock()
+    start_contingency_server(port, cfg, aes_key, config_path, state_lock)
+    print(f"[*] Sentinela Rigorosa ativa (ciclo={interval}s). Ctrl+C para parar.")
+    last_gh_check = 0.0
+
+    while True:
+        pub = _probe_public_status(cfg)
+        now_ts = time.time()
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        with state_lock:
+            st = load_vault_state(aes_key, config_path)
+            if pub is not None:
+                was_off = bool(st.get("server_was_offline"))
+                off_since = st.get("offline_since")
+                st["last_online_at"] = now_str
+
+                if was_off:
+                    print(f"\n[!] BinaOS voltou após queda (desde {off_since}) — a auditar e ativar Lockdown Rigoroso!")
+                    add_event(st, f"Servidor regressou após queda (desde {off_since}). A executar Nmap + Auto-Lockdown.")
+                    save_vault_state(aes_key, config_path, st)
+
+                    alerts = []
+                    try:
+                        _, alerts, _ = run_scan_and_report(cfg, aes_key)
+                    except Exception as e:
+                        alerts = [f"Falha no Nmap de regresso: {e}"]
+
+                    verify_github_stoppstore(cfg, aes_key, config_path, st, server_online=True, lock_on_tamper=False)
+                    motivo = (
+                        f"Modo Rigoroso (Anomalia no regresso): {'; '.join(alerts)}"
+                        if alerts
+                        else f"Modo Rigoroso: BinaOS reiniciou após queda ({off_since}) — aguarda --unlock"
+                    )
+                    try:
+                        set_stoppstore_lockdown(cfg, aes_key, True, motivo)
+                        add_event(st, f"AUTO-LOCKDOWN ATIVADO: {motivo}")
+                    except Exception as e:
+                        add_event(st, f"Erro ao aplicar Auto-Lockdown: {e}")
+
+                    st["server_was_offline"] = False
+                    st["offline_since"] = None
+                    save_vault_state(aes_key, config_path, st)
+                else:
+                    if not st.get("last_backup") or (now_ts - float(st.get("last_backup_sync_ts") or 0) > 1800):
+                        try:
+                            sync_vault(cfg, aes_key, config_path, st)
+                        except Exception as e:
+                            add_event(st, f"Aviso ao sincronizar cofre: {e}")
+                            save_vault_state(aes_key, config_path, st)
+                    if now_ts - last_gh_check >= 60:
+                        last_gh_check = now_ts
+                        verify_github_stoppstore(cfg, aes_key, config_path, st, server_online=True, lock_on_tamper=True)
+                    else:
+                        save_vault_state(aes_key, config_path, st)
+            else:
+                if not st.get("server_was_offline"):
+                    st["server_was_offline"] = True
+                    st["offline_since"] = now_str
+                    add_event(st, "BinaOS ficou OFFLINE — Kali A51 assumiu vigília de contingência.")
+                    print(f"\n[!] BinaOS OFFLINE às {now_str} — vigília de contingência ativa!")
+                if now_ts - last_gh_check >= 60:
+                    last_gh_check = now_ts
+                    verify_github_stoppstore(cfg, aes_key, config_path, st, server_online=False, lock_on_tamper=False)
+                save_vault_state(aes_key, config_path, st)
+
+        time.sleep(max(5, interval))
 
 
 def main():
@@ -211,6 +557,11 @@ def main():
     parser.add_argument("--guard", action="store_true")
     parser.add_argument("--lockdown", action="store_true")
     parser.add_argument("--unlock", action="store_true")
+    parser.add_argument("--sync-vault", action="store_true")
+    parser.add_argument("--verify-github", action="store_true")
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--interval", type=int, default=15)
+    parser.add_argument("--port", type=int, default=9002)
     parser.add_argument("--reason", default="")
     args = parser.parse_args()
 
@@ -231,9 +582,24 @@ def main():
     elif args.unlock:
         set_stoppstore_lockdown(cfg, aes_key, False, args.reason)
 
+    if args.sync_vault:
+        sync_vault(cfg, aes_key, args.config)
+    if args.verify_github:
+        ok_gh, msg_gh = verify_github_stoppstore(
+            cfg,
+            aes_key,
+            args.config,
+            server_online=_probe_public_status(cfg) is not None,
+            lock_on_tamper=True,
+        )
+        print(f"[GitHub Stopp-Store]: {'OK' if ok_gh else 'ALERTA'} — {msg_gh}")
+    if args.watch:
+        run_strict_watch(cfg, aes_key, args.config, interval=args.interval, port=args.port)
+        return
+
     if args.scan or args.guard:
         run_scan_and_report(cfg, aes_key)
-    if args.fetch or args.guard or (not args.scan and not args.fetch and not args.lockdown and not args.unlock):
+    if args.fetch or args.guard or (not args.scan and not args.fetch and not args.lockdown and not args.unlock and not args.sync_vault and not args.verify_github):
         fetch_knowledge(cfg, aes_key)
 
 
