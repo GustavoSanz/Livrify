@@ -1,5 +1,6 @@
 ﻿param(
   [string]$PastaOllama = 'E:\Ollama',
+  [string]$PastaAgente = (Join-Path $env:LOCALAPPDATA 'LivrifyOllamaAgente'),
   [string]$ServerTailscaleIp = '100.101.74.106',
   [int]$Porta = 11436,
   [int]$IdleMinutos = 5
@@ -7,26 +8,30 @@
 
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path $PastaOllama)) {
-  throw "Pasta Ollama não encontrada: $PastaOllama"
-}
+New-Item -ItemType Directory -Path $PastaAgente -Force | Out-Null
 
 $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
 $origemAgente = Join-Path $PSScriptRoot 'ollama-agente-pc.mjs'
-$destinoAgente = Join-Path $PastaOllama 'ollama-agente-pc.mjs'
-$caminhoConfig = Join-Path $PastaOllama '.bina-agente.json'
-$caminhoVbs = Join-Path $PastaOllama 'iniciar-agente-silencioso.vbs'
+$destinoAgente = Join-Path $PastaAgente 'ollama-agente-pc.mjs'
+$caminhoConfig = Join-Path $PastaAgente '.bina-agente.json'
+$caminhoConfigLegacy = Join-Path $PastaOllama '.bina-agente.json'
+$caminhoVbs = Join-Path $PastaAgente 'iniciar-agente-silencioso.vbs'
 $nomeTarefa = 'Livrify-Ollama-Agente'
 
 Copy-Item -LiteralPath $origemAgente -Destination $destinoAgente -Force
 
-# Reutiliza token existente ou gera um novo (32 bytes hex)
+# Reutiliza token existente (no AppData ou no E:\Ollama anterior) ou gera um novo
 $token = ''
-if (Test-Path $caminhoConfig) {
-  try {
-    $existente = Get-Content -LiteralPath $caminhoConfig -Raw | ConvertFrom-Json
-    if ($existente.token) { $token = [string]$existente.token }
-  } catch {}
+foreach ($candCfg in @($caminhoConfig, $caminhoConfigLegacy)) {
+  if (Test-Path $candCfg) {
+    try {
+      $existente = Get-Content -LiteralPath $candCfg -Raw | ConvertFrom-Json
+      if ($existente.token) {
+        $token = [string]$existente.token
+        break
+      }
+    } catch {}
+  }
 }
 if (-not $token) {
   $bytes = New-Object byte[] 32
@@ -82,6 +87,19 @@ Register-ScheduledTask `
 Start-ScheduledTask -TaskName $nomeTarefa
 Start-Sleep -Seconds 2
 
-$health = Invoke-RestMethod -Uri "http://127.0.0.1:$Porta/health" -Headers @{ 'X-Ollama-Token' = $token } -TimeoutSec 5
-Write-Output ("AGENT_OK=" + ($health | ConvertTo-Json -Compress))
-Write-Output ("CONFIG_PATH=" + $caminhoConfig)
+$ProgressPreference = 'SilentlyContinue'
+try {
+  $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Porta/health" -Headers @{ 'X-Ollama-Token' = $token } -TimeoutSec 5
+  Write-Output ("AGENT_HTTP=" + $resp.StatusCode + " " + $resp.Content)
+} catch {
+  $errResp = $_.Exception.Response
+  if ($errResp) {
+    $sr = New-Object System.IO.StreamReader($errResp.GetResponseStream())
+    Write-Output ("AGENT_HTTP=" + [int]$errResp.StatusCode + " " + $sr.ReadToEnd())
+  } else {
+    throw
+  }
+}
+$tamanhoBytes = (Get-ChildItem -LiteralPath $PastaAgente -File | Measure-Object -Property Length -Sum).Sum
+Write-Output ("AGENT_DIR=" + $PastaAgente + " (" + $tamanhoBytes + " bytes)")
+Write-Output ("OLLAMA_MODELS_DIR=" + (Join-Path $PastaOllama 'models'))

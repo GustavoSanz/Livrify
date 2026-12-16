@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
+const PASTA_AGENTE = process.env.OLLAMA_AGENT_HOME || path.dirname(fileURLToPath(import.meta.url));
 const PASTA_OLLAMA = process.env.OLLAMA_AGENT_DIR || 'E:\\Ollama';
-const FICHEIRO_CONFIG = process.env.OLLAMA_AGENT_CONFIG || path.join(PASTA_OLLAMA, '.bina-agente.json');
-const FICHEIRO_LOG = path.join(PASTA_OLLAMA, 'ollama-agente.log');
+const FICHEIRO_CONFIG = process.env.OLLAMA_AGENT_CONFIG || path.join(PASTA_AGENTE, '.bina-agente.json');
+const FICHEIRO_LOG = path.join(PASTA_AGENTE, 'ollama-agente.log');
 
 function carregarConfig() {
   let deFicheiro = {};
@@ -202,6 +204,10 @@ function responderJson(res, status, dados) {
   res.end(JSON.stringify(dados));
 }
 
+function ssdOllamaDisponivel() {
+  return fs.existsSync(cfg.ollamaExe) && fs.existsSync(cfg.ollamaModels);
+}
+
 const servidor = http.createServer(async (req, res) => {
   const ip = normalizarIp(req.socket.remoteAddress);
   if (!ipAutorizado(ip)) {
@@ -218,18 +224,26 @@ const servidor = http.createServer(async (req, res) => {
   const url = (req.url || '').split('?')[0];
 
   if (req.method === 'GET' && url === '/health') {
-    const ativo = await estaOllamaPronto();
-    responderJson(res, 200, {
-      ok: true,
+    const ssdLigado = ssdOllamaDisponivel();
+    const ativo = ssdLigado ? await estaOllamaPronto() : false;
+    responderJson(res, ssdLigado ? 200 : 503, {
+      ok: ssdLigado,
+      diskConnected: ssdLigado,
+      gpuReady: ssdLigado,
       host: 'windows-gpu',
       ollamaAtivo: ativo,
       geridoPeloAgente: Boolean(processoGerido),
       requisicoesAtivas,
+      ...(ssdLigado ? {} : { erro: `Disco externo (${cfg.ollamaExe}) desligado.` }),
     });
     return;
   }
 
   if (req.method === 'POST' && (url === '/api/chat' || url === '/api/generate')) {
+    if (!ssdOllamaDisponivel()) {
+      responderJson(res, 503, { erro: `Disco externo (${cfg.ollamaExe}) desligado neste momento.` });
+      return;
+    }
     requisicoesAtivas += 1;
     ultimaAtividadeMs = Date.now();
     if (timerInatividade) {
