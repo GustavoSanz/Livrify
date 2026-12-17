@@ -75,43 +75,60 @@ export class AuthService {
   readonly modoServidor = this.modoServidorSignal.asReadonly();
 
   async iniciar(): Promise<void> {
-    await this.api.iniciar();
+    await this.api.iniciar(false);
 
-    const utilizadores = await this.storage.obter<Utilizador[]>(CHAVE_UTILIZADORES, []);
+    const [utilizadores, cacheServidor, idSessaoLocal] = await Promise.all([
+      this.storage.obter<Utilizador[]>(CHAVE_UTILIZADORES, []),
+      this.storage.obter<Utilizador | null>(CHAVE_CACHE_SERVIDOR, null),
+      this.storage.obter<string | null>(CHAVE_SESSAO, null),
+    ]);
+
     if (utilizadores.length === 0) {
       await this.storage.guardar(CHAVE_UTILIZADORES, [CONTA_DEMO]);
     }
 
     if (this.api.token()) {
-      try {
-        const res = await this.api.pedido<RespostaAuth>('/api/auth/sessao');
-        await this.aplicarSessaoServidor(res.utilizador);
+      if (cacheServidor) {
+        // Restaura imediatamente sem bloquear o arranque à espera de rede
+        this.utilizadorSignal.set(cacheServidor);
+        this.modoServidorSignal.set(true);
+        void this.revalidarSessaoServidor();
         return;
-      } catch (erro) {
-        const status = (erro as { status?: number })?.status;
-        if (status === 401) {
-          await Promise.all([
-            this.api.guardarToken(null),
-            this.storage.remover(CHAVE_CACHE_SERVIDOR),
-          ]);
-        } else {
-          // Mantém o utilizador autenticado em modo cache durante Lockdown (423) ou falha de rede
-          const cache = await this.storage.obter<Utilizador | null>(CHAVE_CACHE_SERVIDOR, null);
-          if (cache) {
-            this.utilizadorSignal.set(cache);
-            this.modoServidorSignal.set(true);
-            return;
-          }
-        }
+      }
+
+      const validou = await Promise.race([
+        this.revalidarSessaoServidor(),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2500)),
+      ]);
+      if (validou) {
+        return;
       }
     }
 
     const listaAtual =
       utilizadores.length > 0 ? utilizadores : await this.storage.obter<Utilizador[]>(CHAVE_UTILIZADORES, []);
-    const idSessao = await this.storage.obter<string | null>(CHAVE_SESSAO, null);
-    const atual = listaAtual.find((u) => u.id === idSessao) ?? null;
+    const atual = listaAtual.find((u) => u.id === idSessaoLocal) ?? null;
     this.utilizadorSignal.set(atual);
     this.modoServidorSignal.set(false);
+  }
+
+  private async revalidarSessaoServidor(): Promise<boolean> {
+    try {
+      const res = await this.api.pedido<RespostaAuth>('/api/auth/sessao', { timeoutMs: 4000 });
+      await this.aplicarSessaoServidor(res.utilizador);
+      return true;
+    } catch (erro) {
+      const status = (erro as { status?: number })?.status;
+      if (status === 401) {
+        await Promise.all([
+          this.api.guardarToken(null),
+          this.storage.remover(CHAVE_CACHE_SERVIDOR),
+        ]);
+        this.utilizadorSignal.set(null);
+        this.modoServidorSignal.set(false);
+      }
+      return false;
+    }
   }
 
   async registar(nome: string, email: string, password: string): Promise<void> {

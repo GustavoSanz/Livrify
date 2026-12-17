@@ -3,6 +3,7 @@ import { Capacitor, CapacitorHttp, PluginListenerHandle, registerPlugin } from '
 import { AlertController } from '@ionic/angular';
 import { ApiServidorService } from './api-servidor.service';
 import { FeedbackService } from './feedback.service';
+import { fetchComTimeout } from '../utils/http-compat.util';
 
 const PACKAGE_LIVRIFY = 'pt.livrify.virtualbooks.app';
 const STOPP_STORE_URLS = [
@@ -261,7 +262,7 @@ export class AtualizacaoService {
             json = (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as StoppStoreJson;
           }
         } else {
-          const res = await fetch(url);
+          const res = await fetchComTimeout(url, {}, 5000);
           if (res.ok) {
             json = (await res.json()) as StoppStoreJson;
           }

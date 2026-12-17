@@ -52,7 +52,7 @@ export class ApiServidorService {
 
   private iniciado = false;
 
-  async iniciar(): Promise<void> {
+  async iniciar(aguardarEstado = true): Promise<void> {
     if (!this.iniciado) {
       const [urlGuardada, tokenGuardado] = await Promise.all([
         this.storage.obter<string>(CHAVE_API_URL, ''),
@@ -71,7 +71,11 @@ export class ApiServidorService {
       this.iniciado = true;
     }
 
-    await this.verificarEstado();
+    if (aguardarEstado) {
+      await this.verificarEstado();
+    } else {
+      void this.verificarEstado();
+    }
   }
 
   async definirUrl(url: string): Promise<void> {
@@ -118,7 +122,7 @@ export class ApiServidorService {
     let motivoLockdown: string | null = null;
     for (const base of this.candidatos()) {
       try {
-        const res = await fetchComTimeout(`${base}/api/estado`, {}, 4000);
+        const res = await fetchComTimeout(`${base}/api/estado`, {}, 2500);
         if (res.status === 423) {
           const dadosLock = (await res.json().catch(() => ({}))) as { erro?: string };
           motivoLockdown = dadosLock?.erro || 'Servidor bloqueado pelo Guardião Kali A51.';
