@@ -147,6 +147,48 @@ ion-select[fill][label] {
   padding-inline: 0;
 }
 
+.barra-pesquisa-linha {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+
+  .barra-pesquisa {
+    flex: 1;
+    min-inline-size: 0;
+  }
+}
+
+.btn-ir-pesquisa {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 999px;
+  border: 0;
+  background: #382e21;
+  color: #fff8ee;
+  box-shadow: 0 2px 8px rgb(56 46 33 / 0.18);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+
+  ion-icon {
+    font-size: 1.15rem;
+  }
+
+  ion-spinner {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+    --color: #fff8ee;
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+}
+
 .capa-mini {
   inline-size: 46px;
   block-size: 68px;

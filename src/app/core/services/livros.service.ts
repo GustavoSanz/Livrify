@@ -19,6 +19,7 @@ import {
 
 const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
 import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
+import { fetchComTimeout, gerarIdSeguro } from '../utils/http-compat.util';
 
 const PROXY_FUNNEL = 'https://bina-server.taila8ef3d.ts.net/livros';
 const PROXY_LOCAL = 'http://localhost:11435';
@@ -1033,7 +1034,7 @@ export class LivrosService {
 
       for (const url of urls) {
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+          const r = await fetchComTimeout(url, {}, 12000);
           if (r.ok) {
             dados = (await r.json()) as GutendexResposta;
             break;
@@ -1103,11 +1104,23 @@ export class LivrosService {
     }
 
     if (!dados) {
-      const resposta = await fetch(url, { signal: AbortSignal.timeout(10000) });
-      if (!resposta.ok) {
-        throw new Error('Não foi possível contactar a Open Library.');
+      const proxyUrls = this.obterEndpointsProxy(`/openlibrary?q=${encodeURIComponent(qCompleta)}`);
+      const candidatos = Capacitor.isNativePlatform() ? proxyUrls : [url, ...proxyUrls];
+      for (const endpoint of candidatos) {
+        try {
+          const resposta = await fetchComTimeout(endpoint, {}, 10000);
+          if (resposta.ok) {
+            dados = (await resposta.json()) as OpenLibraryResposta;
+            break;
+          }
+        } catch {
+          // tenta próximo fallback via proxy Funnel
+        }
       }
-      dados = (await resposta.json()) as OpenLibraryResposta;
+    }
+
+    if (!dados) {
+      throw new Error('Não foi possível contactar a Open Library.');
     }
 
     return (dados.docs ?? [])
@@ -1163,7 +1176,7 @@ export class LivrosService {
         ];
 
     const novo: Livro = {
-      id: `api-${crypto.randomUUID()}`,
+      id: `api-${gerarIdSeguro()}`,
       titulo: item.titulo,
       autor: item.autor,
       categoria: item.categoria,
@@ -1235,7 +1248,7 @@ export class LivrosService {
 
     for (const url of endpoints) {
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        const res = await fetchComTimeout(url, {}, 10000);
         if (res.ok) {
           const dados = (await res.json()) as { results?: ResultadoApiLivro[] };
           if (Array.isArray(dados?.results)) {
@@ -1270,7 +1283,7 @@ export class LivrosService {
 
     for (const endpoint of proxies) {
       try {
-        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(45000) });
+        const resposta = await fetchComTimeout(endpoint, {}, 45000);
         if (resposta.ok) {
           const texto = await resposta.text();
           if (texto.length > 200) {
@@ -1320,7 +1333,7 @@ export class LivrosService {
 
     for (const endpoint of proxies) {
       try {
-        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(20000) });
+        const resposta = await fetchComTimeout(endpoint, {}, 20000);
         if (resposta.ok) {
           const texto = await resposta.text();
           if (texto.length > 300) {
@@ -1357,7 +1370,7 @@ export class LivrosService {
 
     for (const endpoint of proxies) {
       try {
-        const resposta = await fetch(endpoint, { signal: AbortSignal.timeout(20000) });
+        const resposta = await fetchComTimeout(endpoint, {}, 20000);
         if (resposta.ok) {
           const texto = await resposta.text();
           if (texto.length > 300) {

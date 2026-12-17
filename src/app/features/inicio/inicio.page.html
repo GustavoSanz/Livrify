@@ -23,7 +23,7 @@
 <ion-content class="livrify-fundo ion-padding-horizontal ion-padding-bottom">
   <div class="conteudo-estreito">
     <search>
-      <form (ngSubmit)="pesquisar(barraPesquisa, $event)" class="barra-pesquisa-form">
+      <form (ngSubmit)="pesquisar(barraPesquisa, $event)" class="barra-pesquisa-form barra-pesquisa-linha">
         <ion-searchbar
           #barraPesquisa
           placeholder="Search in livrify library"
@@ -31,11 +31,21 @@
           name="pesquisa"
           [debounce]="0"
           enterkeyhint="search"
+          (input)="aoDigitarNativo($event)"
           (ionInput)="aoAlterarPesquisa($event)"
+          (ionChange)="aoAlterarPesquisa($event)"
           (ionClear)="pesquisa.set('')"
           (keydown.enter)="pesquisar(barraPesquisa, $event)"
+          (keyup.enter)="pesquisar(barraPesquisa, $event)"
           class="barra-pesquisa"
         ></ion-searchbar>
+        <button
+          type="submit"
+          class="btn-ir-pesquisa"
+          aria-label="Pesquisar"
+        >
+          <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+        </button>
       </form>
     </search>
 

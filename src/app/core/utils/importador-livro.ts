@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { CapituloLivro, Livro } from '../models/livro.model';
+import { gerarIdSeguro } from './http-compat.util';
 
 function limparCabecalhoEbook(bruto: string): string {
   let texto = bruto.replace(/\r\n/g, '\n');
@@ -148,7 +149,7 @@ export async function importarLivroDeFicheiro(ficheiro: File): Promise<Livro> {
       throw new Error('O ficheiro de texto não tem conteúdo legível.');
     }
     return {
-      id: `local-${crypto.randomUUID()}`,
+      id: `local-${gerarIdSeguro()}`,
       titulo: tituloPadrao,
       autor: 'Biblioteca Pessoal',
       categoria: 'Contemporâneo',
@@ -275,7 +276,7 @@ export async function importarLivroDeFicheiro(ficheiro: File): Promise<Livro> {
 
     const totalParagrafos = capitulos.reduce((acc, c) => acc + c.paragrafos.length, 0);
     return {
-      id: `epub-${crypto.randomUUID()}`,
+      id: `epub-${gerarIdSeguro()}`,
       titulo,
       autor,
       categoria: 'Contemporâneo',

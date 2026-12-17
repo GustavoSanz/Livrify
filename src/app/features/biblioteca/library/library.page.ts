@@ -15,6 +15,7 @@ import {
 import { addIcons } from 'ionicons';
 import {
   addCircleOutline,
+  arrowForwardOutline,
   checkmarkCircleOutline,
   cloudDownloadOutline,
   eyeOutline,
@@ -124,6 +125,7 @@ export class LibraryPage {
       peopleOutline,
       globeOutline,
       addCircleOutline,
+      arrowForwardOutline,
       checkmarkCircleOutline,
       cloudDownloadOutline,
       sparklesOutline,
@@ -188,9 +190,20 @@ export class LibraryPage {
     this.aPesquisarApi.set(false);
   }
 
+  aoDigitarNativo(evento: Event): void {
+    const target = evento.target as HTMLInputElement | null;
+    if (typeof target?.value === 'string') {
+      this.processarValorPesquisa(target.value);
+    }
+  }
+
   aoAlterarPesquisa(evento: Event): void {
     const ev = evento as CustomEvent<{ value?: string | null }>;
-    const valor = String(ev.detail?.value ?? '');
+    if (!ev.detail || ev.detail.value === undefined) return;
+    this.processarValorPesquisa(String(ev.detail.value ?? ''));
+  }
+
+  private processarValorPesquisa(valor: string): void {
     this.pesquisa.set(valor);
     this.erroApi.set('');
     this.cancelarTimerAuto();
@@ -208,7 +221,7 @@ export class LibraryPage {
         if (this.pesquisa().trim() === termo && this.livrosFiltrados().length === 0) {
           void this.pesquisarNaApi(true);
         }
-      }, 550);
+      }, 500);
     }
   }
 
@@ -260,7 +273,8 @@ export class LibraryPage {
     evento?.preventDefault();
     this.cancelarTimerAuto();
 
-    const termo = String(barraPesquisa?.value ?? this.pesquisa()).trim();
+    const inputEl = await barraPesquisa?.getInputElement().catch(() => null);
+    const termo = String(inputEl?.value ?? barraPesquisa?.value ?? this.pesquisa()).trim();
     this.pesquisa.set(termo);
 
     if (!termo) {

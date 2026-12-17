@@ -5,6 +5,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Utilizador } from '../models/utilizador.model';
 import { ApiServidorService } from './api-servidor.service';
 import { StorageService } from './storage.service';
+import { gerarIdSeguro } from '../utils/http-compat.util';
 
 interface GoogleAuthLivrifyPlugin {
   entrar(opcoes: { clientId: string }): Promise<{
@@ -135,7 +136,7 @@ export class AuthService {
     }
 
     const novo: Utilizador = {
-      id: crypto.randomUUID(),
+      id: gerarIdSeguro(),
       nome: nomeLimpo,
       email: emailNormalizado,
       password,

@@ -69,18 +69,35 @@
 
     <search>
       <form (ngSubmit)="pesquisarNaApi(false, barraPesquisa, $event)" class="pesquisa-bloco">
-        <ion-searchbar
-          #barraPesquisa
-          placeholder="Search in livrify library"
-          [(ngModel)]="pesquisa"
-          name="pesquisa"
-          [debounce]="0"
-          enterkeyhint="search"
-          (ionInput)="aoAlterarPesquisa($event)"
-          (ionClear)="aoLimparPesquisa()"
-          (keydown.enter)="pesquisarNaApi(false, barraPesquisa, $event)"
-          class="barra-pesquisa"
-        ></ion-searchbar>
+        <div class="barra-pesquisa-linha">
+          <ion-searchbar
+            #barraPesquisa
+            placeholder="Search in livrify library"
+            [(ngModel)]="pesquisa"
+            name="pesquisa"
+            [debounce]="0"
+            enterkeyhint="search"
+            (input)="aoDigitarNativo($event)"
+            (ionInput)="aoAlterarPesquisa($event)"
+            (ionChange)="aoAlterarPesquisa($event)"
+            (ionClear)="aoLimparPesquisa()"
+            (keydown.enter)="pesquisarNaApi(false, barraPesquisa, $event)"
+            (keyup.enter)="pesquisarNaApi(false, barraPesquisa, $event)"
+            class="barra-pesquisa"
+          ></ion-searchbar>
+          <button
+            type="submit"
+            class="btn-ir-pesquisa"
+            [disabled]="aPesquisarApi()"
+            aria-label="Pesquisar online e na biblioteca"
+          >
+            @if (aPesquisarApi()) {
+              <ion-spinner name="crescent"></ion-spinner>
+            } @else {
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            }
+          </button>
+        </div>
 
         <div class="barra-ferramentas-pesquisa">
           <div class="filtros-online">

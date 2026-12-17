@@ -2046,6 +2046,30 @@ const servidor = http.createServer(async (req, res) => {
       return;
     }
 
+    if (rota === '/openlibrary' && req.method === 'GET') {
+      const q = (urlPedido.searchParams.get('q') || '').trim();
+      if (!q) {
+        responderJson(res, 200, { docs: [] });
+        return;
+      }
+
+      const olUrl =
+        `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}` +
+        '&limit=18&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
+      const resposta = await fetch(olUrl, {
+        headers: { 'User-Agent': 'Livrify/1.4 (Android; Ionic)', Accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!resposta.ok) {
+        throw new Error(`OpenLibrary devolveu ${resposta.status}`);
+      }
+      const dados = await resposta.text();
+      cabecalhosCors(res);
+      res.writeHead(200);
+      res.end(dados);
+      return;
+    }
+
     if (rota === '/github-livros' && req.method === 'GET') {
       const q = (urlPedido.searchParams.get('q') || '').trim();
       const resultados = await obterCatalogoGitHub(q);

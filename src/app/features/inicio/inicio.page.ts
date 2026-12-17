@@ -14,6 +14,7 @@ import {
 import { addIcons } from 'ionicons';
 import {
   albumsOutline,
+  arrowForwardOutline,
   chevronForwardOutline,
   documentTextOutline,
   listOutline,
@@ -55,6 +56,7 @@ export class InicioPage {
     addIcons({
       personOutline,
       chevronForwardOutline,
+      arrowForwardOutline,
       peopleOutline,
       albumsOutline,
       pricetagOutline,
@@ -68,9 +70,18 @@ export class InicioPage {
     void this.livrosService.carregar();
   }
 
+  aoDigitarNativo(evento: Event): void {
+    const target = evento.target as HTMLInputElement | null;
+    if (typeof target?.value === 'string') {
+      this.pesquisa.set(target.value);
+    }
+  }
+
   aoAlterarPesquisa(evento: Event): void {
     const ev = evento as CustomEvent<{ value?: string | null }>;
-    this.pesquisa.set(String(ev.detail?.value ?? ''));
+    if (ev.detail && ev.detail.value !== undefined) {
+      this.pesquisa.set(String(ev.detail.value ?? ''));
+    }
   }
 
   aoFalharCapa(evento: Event): void {
@@ -86,7 +97,8 @@ export class InicioPage {
     this.aNavegarPesquisa = true;
 
     try {
-      const valorAtual = String(barraPesquisa?.value ?? this.pesquisa()).trim();
+      const inputEl = await barraPesquisa?.getInputElement().catch(() => null);
+      const valorAtual = String(inputEl?.value ?? barraPesquisa?.value ?? this.pesquisa()).trim();
       this.pesquisa.set(valorAtual);
       await this.router.navigate(['/tabs/library'], {
         queryParams: valorAtual ? { q: valorAtual, auto: String(Date.now()) } : undefined,

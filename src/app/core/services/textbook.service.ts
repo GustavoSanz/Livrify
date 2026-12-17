@@ -4,6 +4,7 @@ import { NotaLeitura, NotaLeituraDados } from '../models/textbook.model';
 import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
+import { gerarIdSeguro } from '../utils/http-compat.util';
 
 const NOTAS_INICIAIS: NotaLeitura[] = [
   {
@@ -92,7 +93,7 @@ export class TextbookService {
     await this.carregar();
     const agora = new Date().toISOString();
     const nova: NotaLeitura = {
-      id: crypto.randomUUID(),
+      id: gerarIdSeguro(),
       livroId: livro.id,
       livroTitulo: livro.titulo,
       livroAutor: livro.autor,

@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../../environments/environment';
 import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
+import { fetchComTimeout } from '../utils/http-compat.util';
 import { StorageService } from './storage.service';
 
 const CHAVE_API_URL = 'livrify-api-url-v1';
@@ -117,9 +118,7 @@ export class ApiServidorService {
     let motivoLockdown: string | null = null;
     for (const base of this.candidatos()) {
       try {
-        const res = await fetch(`${base}/api/estado`, {
-          signal: AbortSignal.timeout(4000),
-        });
+        const res = await fetchComTimeout(`${base}/api/estado`, {}, 4000);
         if (res.status === 423) {
           const dadosLock = (await res.json().catch(() => ({}))) as { erro?: string };
           motivoLockdown = dadosLock?.erro || 'Servidor bloqueado pelo Guardião Kali A51.';
@@ -162,12 +161,15 @@ export class ApiServidorService {
     let ultimoErro: Error | null = null;
     for (const base of this.candidatos()) {
       try {
-        const res = await fetch(`${base}${rota}`, {
-          method: opcoes.metodo ?? 'GET',
-          headers,
-          signal: AbortSignal.timeout(opcoes.timeoutMs ?? 8000),
-          body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
-        });
+        const res = await fetchComTimeout(
+          `${base}${rota}`,
+          {
+            method: opcoes.metodo ?? 'GET',
+            headers,
+            body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
+          },
+          opcoes.timeoutMs ?? 8000,
+        );
 
         const dados = (await res.json().catch(() => ({}))) as T & { erro?: string; lockdown?: boolean };
         this.urlAtivoSignal.set(base);

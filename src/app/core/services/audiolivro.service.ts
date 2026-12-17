@@ -6,6 +6,7 @@ import { StorageService } from './storage.service';
 const CHAVE_CONFIG_TTS = 'livrify-tts-config-v1';
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
+import { fetchComTimeout } from '../utils/http-compat.util';
 
 const PROXY_FUNNEL_TTS = 'https://bina-server.taila8ef3d.ts.net/livros';
 const PROXY_LOCAL_TTS = 'http://localhost:11435';
@@ -969,15 +970,18 @@ export class AudiolivroService {
       }
 
       try {
-        const res = await fetch(GEMINI_INTERACTIONS_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
+        const res = await fetchComTimeout(
+          GEMINI_INTERACTIONS_URL,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify(payload),
           },
-          signal: AbortSignal.timeout(40000),
-          body: JSON.stringify(payload),
-        });
+          40000,
+        );
         const dados = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(dados?.error?.message || `Erro ${res.status}`);
@@ -1002,12 +1006,15 @@ export class AudiolivroService {
         if (apiKey) {
           headers['x-goog-api-key'] = apiKey;
         }
-        const res = await fetch(`${base}/tts`, {
-          method: 'POST',
-          headers,
-          signal: AbortSignal.timeout(40000),
-          body: JSON.stringify(payload),
-        });
+        const res = await fetchComTimeout(
+          `${base}/tts`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+          },
+          40000,
+        );
         const dados = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(dados?.erro || `Proxy TTS ${res.status}`);
@@ -1318,12 +1325,15 @@ export class AudiolivroService {
     let ultimoErro: Error | null = null;
     for (const base of candidatos) {
       try {
-        const res = await fetch(`${base}/tts-piper`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(25000),
-          body: JSON.stringify({ texto, vozId, idioma, velocidade }),
-        });
+        const res = await fetchComTimeout(
+          `${base}/tts-piper`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ texto, vozId, idioma, velocidade }),
+          },
+          25000,
+        );
         const dados = (await res.json().catch(() => ({}))) as {
           audioBase64?: string;
           mimeType?: string;
@@ -1354,7 +1364,7 @@ export class AudiolivroService {
 
     for (const base of candidatos) {
       try {
-        const res = await fetch(`${base}/tts-piper/estado`, { signal: AbortSignal.timeout(2500) });
+        const res = await fetchComTimeout(`${base}/tts-piper/estado`, {}, 2500);
         if (!res.ok) continue;
         const dados = (await res.json()) as { disponivel?: boolean; tamanhoMb?: number };
         this.piperDisponivelSignal.set(Boolean(dados.disponivel));
