@@ -51,10 +51,16 @@ export class TextbookPage {
 
   readonly abaAtiva = signal<AbaTextbook>('destaques');
 
-  readonly minutosHoje = this.livrosService.minutosHoje;
+  readonly segundosHoje = this.livrosService.segundosHoje;
+  readonly tempoHojeFormatado = this.livrosService.tempoLeituraHojeFormatado;
   readonly livrosEmProgresso = this.livrosService.livrosEmProgresso;
   readonly livros = this.livrosService.livros;
   readonly totalNotas = this.textbookService.total;
+  readonly metaDiariaMinutos = 20;
+  readonly progressoMetaDiaria = computed(() =>
+    Math.min(1, this.segundosHoje() / (this.metaDiariaMinutos * 60)),
+  );
+  readonly segundosSessao = this.livrosService.segundosSessao;
   readonly espacoNavegadorBytes = signal<number | null>(null);
 
   readonly livroParaContinuar = computed(() => {
@@ -149,6 +155,16 @@ export class TextbookPage {
     const kb = bytes / 1024;
     if (kb < 1024) return `${kb.toFixed(1)} KB`;
     return `${(kb / 1024).toFixed(2)} MB`;
+  }
+
+  formatarTempoDetalhado(segundos: number): string {
+    const s = Math.max(0, Math.floor(segundos));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const seg = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+    if (m > 0) return `${m}m ${String(seg).padStart(2, '0')}s`;
+    return `${seg}s`;
   }
 
   private async estimarArmazenamentoNavegador(): Promise<void> {

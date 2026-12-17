@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS public.utilizadores (
   password_hash text,
   google_sub text UNIQUE,
   avatar_url text,
-  minutos_hoje integer NOT NULL DEFAULT 34,
+  minutos_hoje integer NOT NULL DEFAULT 0,
+  segundos_hoje integer NOT NULL DEFAULT 0,
+  data_leitura text,
   criado_em timestamptz NOT NULL DEFAULT now(),
   atualizado_em timestamptz NOT NULL DEFAULT now()
 );

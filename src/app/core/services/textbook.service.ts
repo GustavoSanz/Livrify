@@ -102,6 +102,7 @@ export class TextbookService {
       comentario: dados.comentario.trim(),
       tags: this.normalizarTags(dados.tagsTexto),
       tipo: dados.tipo,
+      cor: dados.cor ?? (dados.tipo === 'destaque' ? 'amarelo' : 'ambar'),
       criadaEm: agora,
       atualizadaEm: agora,
     };
@@ -122,7 +123,11 @@ export class TextbookService {
     return nova;
   }
 
-  async criarDestaqueRapido(livro: Livro, citacao: string): Promise<NotaLeitura> {
+  async criarDestaqueRapido(
+    livro: Livro,
+    citacao: string,
+    cor: NotaLeitura['cor'] = 'amarelo',
+  ): Promise<NotaLeitura> {
     return this.criar(
       {
         livroId: livro.id,
@@ -130,6 +135,7 @@ export class TextbookService {
         comentario: 'Destacado durante a leitura.',
         tagsTexto: '#destaque, #' + livro.categoria.toLowerCase(),
         tipo: 'destaque',
+        cor,
       },
       livro,
     );
@@ -152,6 +158,7 @@ export class TextbookService {
         comentario: dados.comentario.trim(),
         tags: this.normalizarTags(dados.tagsTexto),
         tipo: dados.tipo,
+        cor: dados.cor ?? item.cor ?? 'amarelo',
         atualizadaEm: agora,
       };
       return notaAtualizada;

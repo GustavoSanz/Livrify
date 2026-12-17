@@ -1,6 +1,31 @@
 .leitor-papel {
-  --background: #fff8ee;
-  color: #242424;
+  --leitor-bg: #fff8ee;
+  --leitor-fg: #241d15;
+  --leitor-suave: #6e5f4b;
+  --leitor-pilula-bg: rgb(255 255 255 / 0.72);
+  --leitor-tts-bg: rgb(246 226 138 / 0.45);
+  --leitor-tam: 1.07rem;
+  --leitor-alt: 1.66;
+  --leitor-fonte: 'Goudy Bookletter 1911', 'Brygada 1918', Georgia, serif;
+  --background: var(--leitor-bg);
+  color: var(--leitor-fg);
+  transition: background-color 0.25s ease, color 0.25s ease;
+
+  &[data-tema='sepia'] {
+    --leitor-bg: #f1e4cf;
+    --leitor-fg: #302214;
+    --leitor-suave: #6e573d;
+    --leitor-pilula-bg: rgb(244 231 210 / 0.8);
+    --leitor-tts-bg: rgb(225 190 105 / 0.42);
+  }
+
+  &[data-tema='noite'] {
+    --leitor-bg: #181411;
+    --leitor-fg: #e8ded0;
+    --leitor-suave: #b2a38f;
+    --leitor-pilula-bg: rgb(42 35 29 / 0.85);
+    --leitor-tts-bg: rgb(176 138 78 / 0.26);
+  }
 }
 
 .leitor-envoltorio {
@@ -8,24 +33,25 @@
   max-inline-size: 30rem;
   margin-inline: auto;
   min-block-size: 100dvh;
-  padding: max(1rem, var(--livrify-topo-seguro)) 1.35rem max(7.5rem, calc(var(--livrify-fundo-seguro) + 6rem));
+  padding: max(1rem, var(--livrify-topo-seguro)) 1.3rem max(7.5rem, calc(var(--livrify-fundo-seguro) + 6rem));
 }
 
 .leitor-cabecalho-figma {
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
   position: relative;
-  min-block-size: 64px;
-  padding-inline-end: 3.4rem;
+  min-block-size: 62px;
+  padding-inline: 3rem;
 }
 
 .subtitulo-livro-topo {
   font-family: 'Galada', cursive;
   font-size: 1rem;
-  color: var(--livrify-texto-suave);
+  color: var(--leitor-suave);
   text-align: center;
-  margin-block-start: 0.4rem;
+  margin-block-start: 0.35rem;
 }
 
 .pilula-flutuante-topo {
@@ -35,10 +61,10 @@
   z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.32rem;
+  gap: 0.42rem;
+  padding: 0.3rem;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.55);
+  background: var(--leitor-pilula-bg);
   backdrop-filter: blur(8px);
 }
 
@@ -49,12 +75,12 @@
   z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.32rem;
+  gap: 0.42rem;
+  padding: 0.3rem;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.6);
+  background: var(--leitor-pilula-bg);
   backdrop-filter: blur(8px);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
 }
 
 .btn-circulo-bege {
@@ -66,7 +92,8 @@
   color: #231d15;
   display: grid;
   place-items: center;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
+  font-weight: 700;
   cursor: pointer;
   transition: transform 0.18s ease, background-color 0.22s ease, color 0.22s ease;
 
@@ -96,62 +123,70 @@
 
 .paginacao {
   margin: 0;
-  color: var(--livrify-texto-suave);
+  color: var(--leitor-suave);
   font-size: 0.95rem;
 }
 
 .folha-leitura-figma {
-  padding-inline-end: 1.9rem;
+  padding-inline-end: 1.75rem;
 }
 
 .titulo-capitulo-figma {
-  margin: 1rem 0 0.2rem;
+  margin: 0.8rem 0 0.2rem;
   font-family: 'Galada', cursive;
-  font-size: 2.35rem;
-  line-height: 1.05;
+  font-size: 2.2rem;
+  line-height: 1.06;
   font-weight: 400;
-  color: #382e21;
+  color: var(--leitor-fg);
 }
 
 .titulo-livro-capitulo {
   margin: 0;
   font-family: 'Galada', cursive;
-  font-size: 1.35rem;
-  color: #382e21;
+  font-size: 1.3rem;
+  color: var(--leitor-fg);
 }
 
 .capitulo-sub-meta {
-  margin: 0.2rem 0 0.9rem;
+  margin: 0.22rem 0 0.7rem;
   font-size: 0.8rem;
-  color: var(--livrify-texto-suave);
+  color: var(--leitor-suave);
 }
 
 .dica-destaque {
-  font-size: 0.78rem;
-  color: var(--livrify-texto-suave);
-  margin: 0 0 1rem;
+  font-size: 0.75rem;
+  color: var(--leitor-suave);
+  margin: 0 0 0.9rem;
 }
 
-.paragrafo-figma {
-  margin: 0 0 0.95rem;
-  font-family: 'Goudy Bookletter 1911', 'Brygada 1918', Georgia, serif;
-  font-size: 1.06rem;
-  line-height: 1.58;
-  text-align: justify;
-  padding: 0.3rem 0.45rem;
-  border-radius: 8px;
-  cursor: pointer;
+.prose-continua {
   user-select: text;
-  transition: background-color 0.28s ease;
+  -webkit-user-select: text;
+}
 
-  &.destacado {
-    background: #f7ffa0;
-    color: #1f1a12;
+.paragrafo-continuo {
+  margin: 0 0 0.42rem;
+  font-family: var(--leitor-fonte);
+  font-size: var(--leitor-tam);
+  line-height: var(--leitor-alt);
+  text-align: justify;
+  text-indent: 1.25em;
+  color: var(--leitor-fg);
+  padding: 0.08rem 0.12rem;
+  border-radius: 6px;
+  transition: background-color 0.25s ease;
+
+  &:first-of-type {
+    text-indent: 0;
+  }
+
+  ::selection {
+    background: rgb(186 146 78 / 0.36);
+    color: inherit;
   }
 
   &.em-leitura {
-    background: #f7ffa0;
-    color: #1f1a12;
+    background: var(--leitor-tts-bg);
     box-shadow: inset 3px 0 0 #9e835e;
   }
 }
@@ -161,12 +196,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-block-start: 1.5rem;
+  margin-block-start: 1.6rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn-circulo-bege,
-  .paragrafo-figma {
+  .paragrafo-continuo {
     transition: background-color 0.15s ease;
     transform: none !important;
   }

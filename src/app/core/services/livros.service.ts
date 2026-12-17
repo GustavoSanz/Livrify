@@ -10,7 +10,14 @@ import {
 import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
-import { converterTextoEmCapitulos, importarLivroDeFicheiro } from '../utils/importador-livro';
+import {
+  converterTextoEmCapitulos,
+  decodificarBytesTexto,
+  ehTextoComErrosOcr,
+  extrairCapitulosDeEpubBuffer,
+  importarLivroDeFicheiro,
+  limparTextoLeitura,
+} from '../utils/importador-livro';
 import {
   correspondeGithubLivre,
   normalizarTextoPesquisa,
@@ -18,6 +25,33 @@ import {
 } from '../utils/pesquisa-livros.util';
 
 const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
+
+interface RegistoTempoLeituraDia {
+  data: string;
+  segundos: number;
+}
+
+function obterDataLocalIso(): string {
+  const agora = new Date();
+  const ano = agora.getFullYear();
+  const mes = String(agora.getMonth() + 1).padStart(2, '0');
+  const dia = String(agora.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
+export function formatarDuracaoLeitura(segundosTotais: number): string {
+  const s = Math.max(0, Math.floor(segundosTotais));
+  if (s < 60) {
+    return `${s} seg`;
+  }
+  const mins = Math.floor(s / 60);
+  if (mins < 60) {
+    return `${mins} min`;
+  }
+  const horas = Math.floor(mins / 60);
+  const restoMins = mins % 60;
+  return restoMins > 0 ? `${horas} h ${String(restoMins).padStart(2, '0')} min` : `${horas} h`;
+}
 import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
 import { fetchComTimeout, gerarIdSeguro } from '../utils/http-compat.util';
 
@@ -525,6 +559,37 @@ const CATALOGO_INICIAL: Livro[] = [
     ],
   },
   {
+    id: 'os-maias-pt',
+    titulo: 'Os Maias',
+    autor: 'Eça de Queirós',
+    categoria: 'Classics',
+    anoPublicado: '1888',
+    formato: 'EPUB',
+    tamanho: '840 kb',
+    sinopse:
+      'Crónica magistral da sociedade lisboeta do século XIX centrada na família Maia e na Casa do Ramalhete — edição revista conforme o Acordo Ortográfico.',
+    capaUrl: 'https://archive.org/services/img/os-maias_lusolivros',
+    totalPaginas: 690,
+    paginaAtual: 1,
+    descarregado: false,
+    adicionadoEm: 'For You',
+    textoUrl: 'ia://os-maias_lusolivros',
+    livroCompleto: true,
+    paraTi: true,
+    tags: ['Português', 'Clássico', 'Realismo'],
+    capitulos: [
+      {
+        numero: 1,
+        titulo: 'CAPÍTULO I',
+        subtitulo: 'Eça de Queirós',
+        paragrafos: [
+          'A casa que os Maias vieram habitar em Lisboa, no Outono de 1875, era conhecida na vizinhança da Rua de S. Francisco de Paula, e em todo o bairro das Janelas Verdes, pela Casa do Ramalhete, ou simplesmente o Ramalhete.',
+          'Apesar deste fresco nome de vivenda campestre, o Ramalhete, sombrio casarão de paredes severas, com um renque de estreitas varandas de ferro no primeiro andar, e por cima uma tímida fila de janelinhas abrigadas à beira do telhado, tinha o aspeto tristonho de residência eclesiástica que competia a uma edificação do reinado da senhora D. Maria I.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'dom-casmurro-pt',
     titulo: 'Dom Casmurro',
     autor: 'Machado de Assis',
@@ -709,11 +774,16 @@ export class LivrosService {
   private readonly api = inject(ApiServidorService);
 
   private readonly livrosSignal = signal<Livro[]>([]);
-  private readonly minutosHojeSignal = signal<number>(34);
+  private readonly segundosHojeSignal = signal<number>(0);
+  private readonly segundosSessaoSignal = signal<number>(0);
   private readonly carregadoParaUtilizador = signal<string | null>(null);
+  private dataTempoAtual = obterDataLocalIso();
 
   readonly livros = this.livrosSignal.asReadonly();
-  readonly minutosHoje = this.minutosHojeSignal.asReadonly();
+  readonly segundosHoje = this.segundosHojeSignal.asReadonly();
+  readonly segundosSessao = this.segundosSessaoSignal.asReadonly();
+  readonly minutosHoje = computed(() => Math.floor(this.segundosHojeSignal() / 60));
+  readonly tempoLeituraHojeFormatado = computed(() => formatarDuracaoLeitura(this.segundosHojeSignal()));
 
   readonly recentementeLidos = computed(() =>
     [...this.livrosSignal()]
@@ -801,18 +871,27 @@ export class LivrosService {
     const mesclados = this.mesclarCatalogo(guardados);
     await this.storage.guardar(chave, mesclados);
 
-    const minutos = await this.storage.obter<number>(this.chaveMinutos(), 34);
+    const registoTempo = await this.storage.obter<RegistoTempoLeituraDia | null>(this.chaveMinutos(), null);
+    const hojeIso = obterDataLocalIso();
+    this.dataTempoAtual = hojeIso;
+    const segsLocais = registoTempo?.data === hojeIso ? Math.max(0, Math.round(registoTempo.segundos || 0)) : 0;
     this.livrosSignal.set(mesclados);
-    this.minutosHojeSignal.set(minutos);
+    this.segundosHojeSignal.set(segsLocais);
     this.carregadoParaUtilizador.set(userId);
 
     if (this.auth.modoServidor()) {
       try {
-        const res = await this.api.pedido<{ livros: Livro[]; minutosHoje?: number }>('/api/livros');
+        const res = await this.api.pedido<{
+          livros: Livro[];
+          minutosHoje?: number;
+          segundosHoje?: number;
+          dataLeitura?: string | null;
+        }>('/api/livros');
 
-        if (typeof res.minutosHoje === 'number') {
-          this.minutosHojeSignal.set(res.minutosHoje);
-          await this.storage.guardar(this.chaveMinutos(), res.minutosHoje);
+        if (res.dataLeitura === hojeIso && typeof res.segundosHoje === 'number') {
+          const melhor = Math.max(segsLocais, Math.round(res.segundosHoje));
+          this.segundosHojeSignal.set(melhor);
+          await this.storage.guardar(this.chaveMinutos(), { data: hojeIso, segundos: melhor });
         }
 
         if (res.livros.length > 0) {
@@ -849,15 +928,27 @@ export class LivrosService {
     let capitulos = alvo.capitulos;
     let totalPaginas = alvo.totalPaginas;
 
-    if (alvo.textoUrl && alvo.capitulos.length <= 2) {
-      const textoReal = await this.obterTextoLivro(alvo.textoUrl);
-      const extraidos = converterTextoEmCapitulos(textoReal, alvo.titulo, alvo.autor);
-      if (extraidos.length > 0) {
-        capitulos = extraidos;
-        totalPaginas = Math.max(
-          extraidos.length * 10,
-          extraidos.reduce((acc, c) => acc + c.paragrafos.length, 0),
-        );
+    if (alvo.textoUrl && (alvo.capitulos.length <= 2 || !alvo.descarregado || ehTextoComErrosOcr(alvo.capitulos))) {
+      if (alvo.textoUrl.startsWith('ia://')) {
+        const iaId = alvo.textoUrl.slice(5);
+        const capsIa = await this.obterCapitulosInternetArchive(iaId, alvo.titulo, alvo.autor);
+        if (capsIa.length > 0) {
+          capitulos = capsIa;
+          totalPaginas = Math.max(
+            capsIa.length * 10,
+            capsIa.reduce((acc, c) => acc + c.paragrafos.length, 0),
+          );
+        }
+      } else {
+        const textoReal = await this.obterTextoLivro(alvo.textoUrl);
+        const extraidos = converterTextoEmCapitulos(textoReal, alvo.titulo, alvo.autor);
+        if (extraidos.length > 0) {
+          capitulos = extraidos;
+          totalPaginas = Math.max(
+            extraidos.length * 10,
+            extraidos.reduce((acc, c) => acc + c.paragrafos.length, 0),
+          );
+        }
       }
     }
 
@@ -879,10 +970,50 @@ export class LivrosService {
     }
   }
 
+  reiniciarSessaoLeitura(): void {
+    this.segundosSessaoSignal.set(0);
+  }
+
+  async adicionarSegundosLeituraAtiva(segundos: number, sincronizarServidor = false): Promise<void> {
+    const inc = Math.max(0, Math.round(segundos));
+    if (inc === 0 && !sincronizarServidor) {
+      return;
+    }
+
+    const hojeIso = obterDataLocalIso();
+    if (this.dataTempoAtual !== hojeIso) {
+      this.dataTempoAtual = hojeIso;
+      this.segundosHojeSignal.set(0);
+    }
+
+    const totalHoje = this.segundosHojeSignal() + inc;
+    this.segundosHojeSignal.set(totalHoje);
+    if (inc > 0) {
+      this.segundosSessaoSignal.set(this.segundosSessaoSignal() + inc);
+    }
+
+    await this.storage.guardar(this.chaveMinutos(), { data: hojeIso, segundos: totalHoje });
+
+    if (sincronizarServidor && this.auth.modoServidor()) {
+      try {
+        await this.api.pedido('/api/perfil/minutos', {
+          metodo: 'PUT',
+          corpo: {
+            minutosHoje: Math.floor(totalHoje / 60),
+            segundosHoje: totalHoje,
+            dataLeitura: hojeIso,
+          },
+        });
+      } catch {
+        // Mantém tempo acumulado localmente caso o servidor esteja offline
+      }
+    }
+  }
+
   async registarLeitura(
     id: string,
     paginaAtual: number,
-    minutosExtras = 1,
+    _minutosExtras = 0,
     ultimoCapitulo?: number,
   ): Promise<void> {
     await this.carregar();
@@ -902,13 +1033,9 @@ export class LivrosService {
     );
     await this.guardarLivros(atualizados);
 
-    const novosMinutos = this.minutosHojeSignal() + minutosExtras;
-    await this.storage.guardar(this.chaveMinutos(), novosMinutos);
-    this.minutosHojeSignal.set(novosMinutos);
-
     const livroAtualizado = atualizados.find((l) => l.id === id);
     if (livroAtualizado) {
-      void this.sincronizarLivroCloud(livroAtualizado, novosMinutos);
+      void this.sincronizarLivroCloud(livroAtualizado);
     }
   }
 
@@ -1123,14 +1250,19 @@ export class LivrosService {
       throw new Error('Não foi possível contactar a Open Library.');
     }
 
-    return (dados.docs ?? [])
+    const qNorm = normalizarTextoPesquisa(query);
+    const docsMapeados = (dados.docs ?? [])
       .filter((doc) => Boolean(doc.title))
       .map((doc, indice) => {
         const frase = Array.isArray(doc.first_sentence)
           ? doc.first_sentence[0]
           : doc.first_sentence;
-        const iaPreferido =
-          doc.ia && doc.ia.length > 0
+        const ehMaiasDoc =
+          /\bos\s+maias\b/i.test(doc.title ?? '') &&
+          /queir/i.test(doc.author_name?.[0] ?? '');
+        const iaPreferido = ehMaiasDoc
+          ? 'os-maias_lusolivros'
+          : doc.ia && doc.ia.length > 0
             ? (doc.ia.find((id) => id.endsWith('gut')) ??
                 doc.ia.find((id) => !id.startsWith('bwb_') && !id.includes('librivox')) ??
                 doc.ia[0])
@@ -1139,14 +1271,16 @@ export class LivrosService {
 
         return {
           chaveApi: doc.key ?? `ol-${indice}-${Date.now()}`,
-          titulo: doc.title ?? 'Sem título',
-          autor: doc.author_name?.[0] ?? 'Autor desconhecido',
+          titulo: ehMaiasDoc ? 'Os Maias' : (doc.title ?? 'Sem título'),
+          autor: ehMaiasDoc ? 'Eça de Queirós' : (doc.author_name?.[0] ?? 'Autor desconhecido'),
           anoPublicado: doc.first_publish_year ? String(doc.first_publish_year) : 'N/D',
-          capaUrl: doc.cover_i
-            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
-            : iaPreferido
-              ? `https://archive.org/services/img/${iaPreferido}`
-              : 'assets/images/capa-padrao.svg',
+          capaUrl: ehMaiasDoc
+            ? 'https://archive.org/services/img/os-maias_lusolivros'
+            : doc.cover_i
+              ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+              : iaPreferido
+                ? `https://archive.org/services/img/${iaPreferido}`
+                : 'assets/images/capa-padrao.svg',
           categoria: this.mapearCategoria(doc.subject, doc.first_publish_year),
           textoUrl: iaPublico ? `ia://${iaPublico}` : undefined,
           livroCompleto: Boolean(iaPublico),
@@ -1154,6 +1288,24 @@ export class LivrosService {
           totalPaginas: doc.number_of_pages_median,
         };
       });
+
+    if ((qNorm.includes('maias') || (qNorm.includes('eca') && qNorm.includes('queir'))) && !docsMapeados.some((d) => d.textoUrl === 'ia://os-maias_lusolivros')) {
+      docsMapeados.unshift({
+        chaveApi: '/works/OL846545W',
+        titulo: 'Os Maias',
+        autor: 'Eça de Queirós',
+        anoPublicado: '1888',
+        capaUrl: 'https://archive.org/services/img/os-maias_lusolivros',
+        categoria: 'Classics',
+        textoUrl: 'ia://os-maias_lusolivros',
+        livroCompleto: true,
+        primeiraFrase:
+          'A casa que os Maias vieram habitar em Lisboa, no Outono de 1875, era conhecida pela Casa do Ramalhete.',
+        totalPaginas: 690,
+      });
+    }
+
+    return docsMapeados;
   }
 
   async importarDaApi(item: ResultadoApiLivro): Promise<Livro> {
@@ -1215,11 +1367,25 @@ export class LivrosService {
     }
 
     const porId = new Map(CATALOGO_INICIAL.map((c) => [c.id, c]));
+    const osMaiasBase = porId.get('os-maias-pt');
     const atualizados = guardados
       .filter((livro) => livro.id !== 'blindsight-2006')
       .map((livro) => {
         const base = porId.get(livro.id);
         if (!base) {
+          const ehOsMaias =
+            /\bos\s+maias\b/i.test(livro.titulo) && /queir/i.test(livro.autor);
+          if (ehOsMaias && osMaiasBase && (livro.textoUrl !== osMaiasBase.textoUrl || ehTextoComErrosOcr(livro.capitulos))) {
+            return {
+              ...livro,
+              textoUrl: osMaiasBase.textoUrl,
+              capaUrl: osMaiasBase.capaUrl,
+              formato: 'EPUB' as const,
+              livroCompleto: true,
+              descarregado: false,
+              capitulos: osMaiasBase.capitulos,
+            };
+          }
           return {
             ...livro,
             textoUrl: livro.textoUrl === 'ia://blindsight00watt' ? undefined : livro.textoUrl,
@@ -1298,6 +1464,107 @@ export class LivrosService {
     throw new Error('Não foi possível extrair o texto deste PDF do GitHub agora.');
   }
 
+  private async obterCapitulosInternetArchive(
+    iaId: string,
+    titulo: string,
+    autor: string,
+  ): Promise<CapituloLivro[]> {
+    let temTxtSemOcr = false;
+    let nomeEpubPreferido: string | undefined;
+
+    try {
+      let files: ArchiveFile[] | undefined;
+      if (Capacitor.isNativePlatform()) {
+        const metaRes = await CapacitorHttp.get({
+          url: `https://archive.org/metadata/${encodeURIComponent(iaId)}/files`,
+          connectTimeout: 10000,
+          readTimeout: 10000,
+        });
+        const meta = (typeof metaRes.data === 'string' ? JSON.parse(metaRes.data) : metaRes.data) as {
+          result?: ArchiveFile[];
+        };
+        files = meta.result;
+      } else {
+        const resMeta = await fetchComTimeout(
+          `https://archive.org/metadata/${encodeURIComponent(iaId)}/files`,
+          {},
+          10000,
+        );
+        if (resMeta.ok) {
+          const meta = (await resMeta.json()) as { result?: ArchiveFile[] };
+          files = meta.result;
+        }
+      }
+
+      if (files?.length) {
+        temTxtSemOcr = files.some(
+          (f) => f.name?.endsWith('.txt') && !f.name.endsWith('_djvu.txt') && !f.private && f.private !== 'true',
+        );
+        const epubs = files.filter(
+          (f) => f.name && /\.epub$/i.test(f.name) && !f.private && f.private !== 'true',
+        );
+        nomeEpubPreferido =
+          epubs.find((f) => !/images|hocr/i.test(f.name!))?.name ?? epubs[0]?.name;
+      }
+    } catch {
+      // Fallback via proxy /ia-epub para casos sem metadata direta
+    }
+
+    if (!temTxtSemOcr && (nomeEpubPreferido || iaId === 'os-maias_lusolivros')) {
+      const epubBuf = await this.baixarBufferEpubArchive(iaId, nomeEpubPreferido);
+      if (epubBuf) {
+        const extraido = await extrairCapitulosDeEpubBuffer(epubBuf, titulo, autor);
+        if (extraido.capitulos.length > 0) {
+          return extraido.capitulos;
+        }
+      }
+    }
+
+    const textoReal = await this.obterTextoInternetArchive(iaId);
+    return converterTextoEmCapitulos(textoReal, titulo, autor);
+  }
+
+  private async baixarBufferEpubArchive(
+    iaId: string,
+    nomeArquivo?: string,
+  ): Promise<ArrayBuffer | null> {
+    if (Capacitor.isNativePlatform() && nomeArquivo) {
+      try {
+        const dlRes = await CapacitorHttp.get({
+          url: `https://archive.org/download/${encodeURIComponent(iaId)}/${encodeURIComponent(nomeArquivo)}`,
+          responseType: 'arraybuffer',
+          connectTimeout: 15000,
+          readTimeout: 25000,
+        });
+        if (dlRes.status >= 200 && dlRes.status < 300 && typeof dlRes.data === 'string' && dlRes.data.length > 100) {
+          const bin = atob(dlRes.data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          return bytes.buffer;
+        }
+      } catch {
+        // Fallback abaixo via proxy Funnel
+      }
+    }
+
+    for (const endpoint of this.obterEndpointsProxy(`/ia-epub?id=${encodeURIComponent(iaId)}`)) {
+      try {
+        const res = await fetchComTimeout(endpoint, {}, 25000);
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 200) {
+            return buf;
+          }
+        }
+      } catch {
+        // Tenta próximo proxy
+      }
+    }
+    return null;
+  }
+
   private async obterTextoInternetArchive(iaId: string): Promise<string> {
     if (Capacitor.isNativePlatform()) {
       try {
@@ -1335,7 +1602,8 @@ export class LivrosService {
       try {
         const resposta = await fetchComTimeout(endpoint, {}, 20000);
         if (resposta.ok) {
-          const texto = await resposta.text();
+          const buf = new Uint8Array(await resposta.arrayBuffer());
+          const texto = decodificarBytesTexto(buf);
           if (texto.length > 300) {
             return this.limparCabecalhoLivro(texto);
           }
@@ -1372,7 +1640,8 @@ export class LivrosService {
       try {
         const resposta = await fetchComTimeout(endpoint, {}, 20000);
         if (resposta.ok) {
-          const texto = await resposta.text();
+          const buf = new Uint8Array(await resposta.arrayBuffer());
+          const texto = decodificarBytesTexto(buf);
           if (texto.length > 300) {
             return this.limparCabecalhoLivro(texto);
           }
@@ -1386,17 +1655,7 @@ export class LivrosService {
   }
 
   private limparCabecalhoLivro(bruto: string): string {
-    let texto = bruto.replace(/\r\n/g, '\n');
-    const inicio = texto.search(/\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
-    if (inicio !== -1) {
-      const fimLinha = texto.indexOf('\n', inicio);
-      texto = fimLinha !== -1 ? texto.slice(fimLinha + 1) : texto;
-    }
-    const fim = texto.search(/\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
-    if (fim !== -1) {
-      texto = texto.slice(0, fim);
-    }
-    return texto.trim();
+    return limparTextoLeitura(bruto);
   }
 
   private mapearCategoria(subjects?: string[], ano?: number): Exclude<CategoriaLivro, 'All'> {
@@ -1446,6 +1705,6 @@ export class LivrosService {
 
   private chaveMinutos(): string {
     const id = this.auth.utilizador()?.id ?? 'anonimo';
-    return `livrify-minutos-${id}`;
+    return `livrify-tempo-leitura-${id}`;
   }
 }

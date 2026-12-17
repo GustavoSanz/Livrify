@@ -451,10 +451,10 @@ async function upsertNota(db, userId, nota) {
   await db.query(
     `INSERT INTO public.notas_textbook (
       id, user_id, livro_id, livro_titulo, livro_autor, livro_capa,
-      citacao, comentario, tags, tipo, dados_cifrados, criada_em, atualizada_em
+      citacao, comentario, tags, tipo, cor, dados_cifrados, criada_em, atualizada_em
     ) VALUES (
       $1::uuid, $2::uuid, $3, $4, $5, $6,
-      $7, $8, $9::text[], $10, true, $11::timestamptz, $12::timestamptz
+      $7, $8, $9::text[], $10, $11, true, $12::timestamptz, $13::timestamptz
     )
     ON CONFLICT (id) DO UPDATE SET
       livro_id = EXCLUDED.livro_id,
@@ -465,6 +465,7 @@ async function upsertNota(db, userId, nota) {
       comentario = EXCLUDED.comentario,
       tags = EXCLUDED.tags,
       tipo = EXCLUDED.tipo,
+      cor = EXCLUDED.cor,
       dados_cifrados = true,
       atualizada_em = EXCLUDED.atualizada_em
     WHERE public.notas_textbook.user_id = EXCLUDED.user_id`,
@@ -479,6 +480,7 @@ async function upsertNota(db, userId, nota) {
       cifrarTextoSensivel(String(nota.comentario || '')),
       Array.isArray(nota.tags) ? nota.tags.map(String) : [],
       nota.tipo === 'nota' ? 'nota' : 'destaque',
+      nota.cor ? String(nota.cor) : 'amarelo',
       nota.criadaEm || new Date().toISOString(),
       nota.atualizadaEm || new Date().toISOString(),
     ],
@@ -496,6 +498,7 @@ function linhaParaNota(row) {
     comentario: decifrarTextoSensivel(row.comentario),
     tags: Array.isArray(row.tags) ? row.tags : [],
     tipo: row.tipo,
+    ...(row.cor ? { cor: row.cor } : {}),
     criadaEm: new Date(row.criada_em).toISOString(),
     atualizadaEm: new Date(row.atualizada_em).toISOString(),
   };
@@ -987,8 +990,30 @@ async function recomendarComGemini(livrosBase, apiKey) {
   return verificadas;
 }
 
+const REGEX_SUFIXO_ENCLITICO = /^(me|te|se|lhe|lhes|nos|vos|lo|la|los|las|no|na|nos|nas|o|a|os|as)$/i;
+const REGEX_PREFIXO_COMPOSTO =
+  /^(ex|pre|pré|pos|pós|pro|pró|sub|vice|anti|super|auto|semi|contra|recem|recém|grao|grão|bem|mal)$/i;
+
+function decodificarBufferTexto(buf) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    try {
+      return new TextDecoder('windows-1252').decode(buf);
+    } catch {
+      return buf.toString('utf8');
+    }
+  }
+}
+
 function limparTextoLivro(bruto) {
-  let texto = bruto.replace(/\r\n/g, '\n');
+  let texto = String(bruto || '')
+    .replace(/\uFEFF/g, '')
+    .replace(/[\u200B-\u200D]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
   const inicio = texto.search(/\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK/i);
   if (inicio !== -1) {
     const fimLinha = texto.indexOf('\n', inicio);
@@ -999,6 +1024,52 @@ function limparTextoLivro(bruto) {
   if (fim !== -1) {
     texto = texto.slice(0, fim);
   }
+
+  texto = texto
+    .replace(/ﬁ/g, 'fi')
+    .replace(/ﬂ/g, 'fl')
+    .replace(/ﬀ/g, 'ff')
+    .replace(/ﬃ/g, 'ffi')
+    .replace(/ﬄ/g, 'ffl')
+    .replace(/\^a\b/g, 'ª')
+    .replace(/\^o\b/g, 'º')
+    .replace(/sr\.\s*ª/gi, 'Sr.ª');
+
+  texto = texto
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+/g, ' ').trimEnd())
+    .filter((l) => {
+      const s = l.trim();
+      if (!s) return true;
+      if (/^\d{1,4}$/.test(s)) return false;
+      if (/^[\^~|\\_*#%+=]{2,}$/.test(s)) return false;
+      if (/^(?:OS MAIAS|EÇA DE QUEIR[ÓO]S)\s*\d*$/i.test(s) && s.length <= 24) return false;
+      return true;
+    })
+    .join('\n');
+
+  texto = texto.replace(
+    /([A-Za-zÀ-ÖØ-öø-ÿ]{2,})-\s*\n+\s*([A-Za-zÀ-ÖØ-öø-ÿ]{2,})/g,
+    (m, antes, depois) =>
+      REGEX_PREFIXO_COMPOSTO.test(antes) || REGEX_SUFIXO_ENCLITICO.test(depois)
+        ? `${antes}-${depois}`
+        : `${antes}${depois}`,
+  );
+
+  texto = texto.replace(
+    /([A-Za-zÀ-ÖØ-öø-ÿ]{2,})-\s+([a-zà-öø-ÿ]{2,})/g,
+    (m, antes, depois) =>
+      REGEX_PREFIXO_COMPOSTO.test(antes) || REGEX_SUFIXO_ENCLITICO.test(depois)
+        ? `${antes}-${depois}`
+        : `${antes}${depois}`,
+  );
+
+  texto = texto
+    .replace(/_([A-Za-zÀ-ÖØ-öø-ÿ0-9 ,.;:!?'-]{2,80})_/g, '$1')
+    .replace(/—\s*—\s*/g, '— ')
+    .replace(/\s+([,.;:!?»])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n');
+
   return texto.trim();
 }
 
@@ -1030,7 +1101,39 @@ async function obterTextoInternetArchive(iaId) {
   if (!dlRes.ok) {
     throw new Error(`Archive download devolveu ${dlRes.status}`);
   }
-  return limparTextoLivro(await dlRes.text());
+  const buf = Buffer.from(await dlRes.arrayBuffer());
+  return limparTextoLivro(decodificarBufferTexto(buf));
+}
+
+async function obterEpubInternetArchiveBuffer(iaId) {
+  const headers = {
+    'User-Agent': 'Livrify/1.4 (Android; Ionic)',
+    Accept: 'application/epub+zip, application/octet-stream, */*',
+  };
+  const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(iaId)}`, {
+    headers,
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!metaRes.ok) {
+    throw new Error(`Archive metadata devolveu ${metaRes.status}`);
+  }
+  const meta = await metaRes.json();
+  const epubs = (meta.files || []).filter(
+    (f) => f.name && /\.epub$/i.test(f.name) && !f.private && f.private !== 'true',
+  );
+  if (epubs.length === 0) {
+    return null;
+  }
+  const escolhido =
+    epubs.find((f) => !/images/i.test(f.name) && !/hocr/i.test(f.name)) || epubs[0];
+  const dlRes = await fetch(
+    `https://archive.org/download/${encodeURIComponent(iaId)}/${encodeURIComponent(escolhido.name)}`,
+    { headers, redirect: 'follow', signal: AbortSignal.timeout(25000) },
+  );
+  if (!dlRes.ok) {
+    return null;
+  }
+  return Buffer.from(await dlRes.arrayBuffer());
 }
 
 const PDF_ALLOWLIST_INICIAL = [
@@ -2076,12 +2179,22 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
       db.query('SELECT * FROM public.livros_utilizador WHERE user_id = $1 ORDER BY atualizado_em DESC', [
         userId,
       ]),
-      db.query('SELECT minutos_hoje FROM public.utilizadores WHERE id = $1', [userId]),
+      db.query('SELECT minutos_hoje, segundos_hoje, data_leitura FROM public.utilizadores WHERE id = $1', [userId]),
     ]);
+
+    const hojeIso = new Date().toISOString().slice(0, 10);
+    const perfil = perfilRes.rows[0];
+    const mesmaData = perfil?.data_leitura === hojeIso;
+    const segundosHoje = mesmaData ? Math.max(0, Number(perfil?.segundos_hoje || 0)) : 0;
+    const minutosHoje = mesmaData
+      ? Math.max(Math.floor(segundosHoje / 60), Number(perfil?.minutos_hoje || 0))
+      : 0;
 
     responderJson(res, 200, {
       livros: livrosRes.rows.map(linhaParaLivro),
-      minutosHoje: perfilRes.rows[0]?.minutos_hoje ?? 34,
+      minutosHoje,
+      segundosHoje,
+      dataLeitura: perfil?.data_leitura ?? null,
     });
     return true;
   }
@@ -2127,12 +2240,15 @@ async function tratarApiPostgres(req, res, rota, urlPedido) {
     const userId = exigirAuth(req, res);
     if (!userId) return true;
 
-    const { minutosHoje } = await lerCorpoJson(req);
+    const { minutosHoje, segundosHoje, dataLeitura } = await lerCorpoJson(req);
+    const hojeIso = String(dataLeitura || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const segs = Math.max(0, Math.round(Number(segundosHoje ?? Number(minutosHoje || 0) * 60)));
+    const mins = Math.max(0, Math.floor(segs / 60));
     await db.query(
-      'UPDATE public.utilizadores SET minutos_hoje = $1, atualizado_em = now() WHERE id = $2',
-      [Math.max(0, Number(minutosHoje || 0)), userId],
+      'UPDATE public.utilizadores SET minutos_hoje = $1, segundos_hoje = $2, data_leitura = $3, atualizado_em = now() WHERE id = $4',
+      [mins, segs, hojeIso, userId],
     );
-    responderJson(res, 200, { ok: true });
+    responderJson(res, 200, { ok: true, minutosHoje: mins, segundosHoje: segs, dataLeitura: hojeIso });
     return true;
   }
 
@@ -2257,10 +2373,30 @@ const servidor = http.createServer(async (req, res) => {
       if (!resposta.ok) {
         throw new Error(`OpenLibrary devolveu ${resposta.status}`);
       }
-      const dados = await resposta.text();
-      cabecalhosCors(res);
-      res.writeHead(200);
-      res.end(dados);
+      const olJson = await resposta.json();
+      const qNorm = normalizarTextoPesquisa(q);
+      if (qNorm.includes('maias') || (qNorm.includes('eca') && qNorm.includes('queir'))) {
+        const docsFiltrados = (olJson.docs || []).filter(
+          (d) => !(Array.isArray(d.ia) && d.ia.includes('os-maias_lusolivros')),
+        );
+        olJson.docs = [
+          {
+            key: '/works/OL846545W',
+            title: 'Os Maias (Edição Revista · Acordo Ortográfico)',
+            author_name: ['Eça de Queirós'],
+            first_publish_year: 1888,
+            subject: ['Classics', 'Portuguese Fiction', 'Realism'],
+            first_sentence: [
+              'A casa que os Maias vieram habitar em Lisboa, no Outono de 1875, era conhecida na vizinhança da Rua de S. Francisco de Paula pela Casa do Ramalhete.',
+            ],
+            number_of_pages_median: 690,
+            ia: ['os-maias_lusolivros'],
+            ebook_access: 'public',
+          },
+          ...docsFiltrados,
+        ];
+      }
+      responderJson(res, 200, olJson);
       return;
     }
 
@@ -2277,6 +2413,24 @@ const servidor = http.createServer(async (req, res) => {
       cabecalhosCors(res, 'text/plain; charset=utf-8');
       res.writeHead(200);
       res.end(texto);
+      return;
+    }
+
+    if (rota === '/ia-epub') {
+      const iaId = (urlPedido.searchParams.get('id') || '').trim();
+      if (!/^[a-zA-Z0-9._-]+$/.test(iaId)) {
+        responderJson(res, 400, { erro: 'ID inválido.' });
+        return;
+      }
+      const epubBuf = await obterEpubInternetArchiveBuffer(iaId);
+      if (!epubBuf) {
+        responderJson(res, 404, { erro: 'EPUB público não encontrado neste item.' });
+        return;
+      }
+      cabecalhosCors(res, 'application/epub+zip');
+      res.setHeader('Content-Length', String(epubBuf.byteLength));
+      res.writeHead(200);
+      res.end(epubBuf);
       return;
     }
 
@@ -2309,7 +2463,8 @@ const servidor = http.createServer(async (req, res) => {
       if (!resposta.ok) {
         throw new Error(`Origem devolveu ${resposta.status}`);
       }
-      const limpo = limparTextoLivro(await resposta.text());
+      const buf = Buffer.from(await resposta.arrayBuffer());
+      const limpo = limparTextoLivro(decodificarBufferTexto(buf));
       cabecalhosCors(res, 'text/plain; charset=utf-8');
       res.writeHead(200);
       res.end(limpo);
@@ -2570,13 +2725,17 @@ async function garantirMigracoesPostgres() {
     await pool.query(`
       ALTER TABLE IF EXISTS public.utilizadores
         ALTER COLUMN password_hash DROP NOT NULL,
+        ALTER COLUMN minutos_hoje SET DEFAULT 0,
         ADD COLUMN IF NOT EXISTS google_sub text UNIQUE,
         ADD COLUMN IF NOT EXISTS avatar_url text,
         ADD COLUMN IF NOT EXISTS email_hmac text UNIQUE,
         ADD COLUMN IF NOT EXISTS google_sub_hmac text UNIQUE,
-        ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false;
+        ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS segundos_hoje integer NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS data_leitura text;
 
       ALTER TABLE IF EXISTS public.notas_textbook
+        ADD COLUMN IF NOT EXISTS cor text,
         ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false;
 
       CREATE TABLE IF NOT EXISTS public.app_versoes (

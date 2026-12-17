@@ -50,7 +50,7 @@
     <section class="livrify-cartao resumo-cartao">
       <div class="stat-item">
         <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
-        <strong>{{ minutosHoje() }} min</strong>
+        <strong>{{ tempoHojeFormatado() }}</strong>
         <span>reading today</span>
       </div>
 
@@ -73,6 +73,21 @@
 
     @if (abaAtiva() === 'estatisticas') {
       <div class="painel-aba-suave">
+        <section class="livrify-cartao meta-leitura-cartao">
+          <div class="meta-leitura-topo">
+            <div>
+              <span class="continuar-etiqueta">Ritmo real de leitura</span>
+              <p class="meta-leitura-sub">Cronometrado apenas enquanto estás com o livro aberto</p>
+            </div>
+            <strong class="espaco-total-badge">{{ formatarTempoDetalhado(segundosHoje()) }}</strong>
+          </div>
+          <ion-progress-bar [value]="progressoMetaDiaria()" color="primary"></ion-progress-bar>
+          <div class="meta-leitura-rodape">
+            <span>Meta diária: {{ metaDiariaMinutos }} min</span>
+            <span>{{ (progressoMetaDiaria() * 100).toFixed(0) }}% concluído</span>
+          </div>
+        </section>
+
         @if (livroParaContinuar(); as ultimo) {
           <section class="livrify-cartao continuar-cartao">
             <div class="continuar-topo">
@@ -235,7 +250,9 @@
               </div>
             </div>
 
-            <blockquote class="caixa-citacao">{{ item.citacao }}</blockquote>
+            <blockquote class="caixa-citacao" [attr.data-cor]="item.cor || (item.tipo === 'destaque' ? 'amarelo' : 'ambar')">
+              {{ item.citacao }}
+            </blockquote>
 
             @if (item.comentario) {
               <p class="nota-comentario">{{ item.comentario }}</p>

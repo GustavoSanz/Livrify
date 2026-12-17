@@ -142,3 +142,55 @@
   flex-direction: column;
   gap: 0.75rem;
 }
+
+.meta-leitura-cartao {
+  margin-block-end: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background: linear-gradient(155deg, #fffdf9 0%, #f3e6d1 100%);
+  border-color: #a38763;
+}
+
+.meta-leitura-topo,
+.meta-leitura-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.meta-leitura-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.76rem;
+  color: var(--livrify-texto-suave);
+}
+
+.meta-leitura-rodape {
+  font-size: 0.76rem;
+  color: #6b5438;
+  font-weight: 600;
+}
+
+.caixa-citacao {
+  &[data-cor='amarelo'] {
+    background: #f6ea92;
+    color: #261e12;
+    border-inline-start: 4px solid #c9ab2e;
+  }
+  &[data-cor='menta'] {
+    background: #cfead4;
+    color: #16291c;
+    border-inline-start: 4px solid #489763;
+  }
+  &[data-cor='rosa'] {
+    background: #f6cfd7;
+    color: #31171f;
+    border-inline-start: 4px solid #c85c77;
+  }
+  &[data-cor='ambar'] {
+    background: #e9d1af;
+    color: #291c0e;
+    border-inline-start: 4px solid #9e7642;
+  }
+}

@@ -1,4 +1,5 @@
 export type TipoNotaLeitura = 'destaque' | 'nota';
+export type CorDestaqueNota = 'amarelo' | 'menta' | 'rosa' | 'ambar';
 
 export interface NotaLeitura {
   id: string;
@@ -10,6 +11,7 @@ export interface NotaLeitura {
   comentario: string;
   tags: string[];
   tipo: TipoNotaLeitura;
+  cor?: CorDestaqueNota;
   criadaEm: string;
   atualizadaEm: string;
 }
@@ -20,4 +22,5 @@ export interface NotaLeituraDados {
   comentario: string;
   tagsTexto: string;
   tipo: TipoNotaLeitura;
+  cor?: CorDestaqueNota;
 }

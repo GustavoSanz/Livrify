@@ -63,6 +63,11 @@ export class BoasVindasPage {
     this.destroyRef.onDestroy(() => this.pararTimerAuto());
   }
 
+  ionViewWillEnter(): void {
+    this.indice.set(0);
+    this.reiniciarTimerAuto();
+  }
+
   ionViewWillLeave(): void {
     this.pararTimerAuto();
   }

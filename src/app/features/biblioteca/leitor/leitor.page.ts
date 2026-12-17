@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -18,6 +18,8 @@ import {
   chatbubbleEllipsesOutline,
   checkmarkOutline,
   closeOutline,
+  colorPaletteOutline,
+  createOutline,
   documentTextOutline,
   headsetOutline,
   journalOutline,
@@ -35,8 +37,12 @@ import {
   sendOutline,
   sparklesOutline,
   stopOutline,
+  textOutline,
+  timeOutline,
+  trashOutline,
   volumeHighOutline,
 } from 'ionicons/icons';
+import { CorDestaqueNota, NotaLeitura, TipoNotaLeitura } from '../../../core/models/textbook.model';
 import {
   AudiolivroService,
   SleepTimerOpcao,
@@ -45,10 +51,39 @@ import {
 import { FeedbackService } from '../../../core/services/feedback.service';
 import { AcaoAssistenteFrase, IaService } from '../../../core/services/ia.service';
 import { LivrosService } from '../../../core/services/livros.service';
+import { StorageService } from '../../../core/services/storage.service';
 import { TextbookService } from '../../../core/services/textbook.service';
+import { ehTextoComErrosOcr } from '../../../core/utils/importador-livro';
+import {
+  SegmentoParagrafoDestacado,
+  estimarMinutosCapitulo,
+  formatarCronometroSessao,
+  segmentarParagrafoComNotas,
+} from '../../../core/utils/leitor-texto.util';
 
 const VELOCIDADES_LISTENING = [0.8, 1, 1.25, 1.5, 2];
 const SLEEP_TIMERS: SleepTimerOpcao[] = [0, 15, 30, 45];
+const CHAVE_PREFS_LEITOR = 'livrify-leitor-prefs-v1';
+
+type TemaPapelLeitor = 'creme' | 'sepia' | 'noite';
+type FonteLeitor = 'literaria' | 'moderna' | 'classica';
+type EspacamentoLeitor = 'compacto' | 'normal' | 'amplo';
+
+interface PreferenciasLeitor {
+  tema: TemaPapelLeitor;
+  tamanhoFonte: number;
+  fonte: FonteLeitor;
+  espacamento: EspacamentoLeitor;
+}
+
+const PREFS_LEITOR_PADRAO: PreferenciasLeitor = {
+  tema: 'creme',
+  tamanhoFonte: 17,
+  fonte: 'literaria',
+  espacamento: 'normal',
+};
+
+const TAGS_SUGERIDAS_NOTA = ['#favorita', '#citação', '#ideia', '#personagem', '#dúvida'];
 
 @Component({
   selector: 'app-leitor',
@@ -70,12 +105,16 @@ export class LeitorPage {
   private readonly textbookService = inject(TextbookService);
   private readonly feedback = inject(FeedbackService);
   protected readonly iaService = inject(IaService);
+  private readonly storage = inject(StorageService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly audiolivro = inject(AudiolivroService);
 
-  private ultimoToqueParagrafoTs = 0;
+  private readonly miniNotaDialogRef = viewChild<ElementRef<HTMLDialogElement>>('miniNotaDialog');
   private selecaoTimer: ReturnType<typeof setTimeout> | null = null;
+  private leitorAtivoTimer: ReturnType<typeof setInterval> | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private segundosTicksDesdeSync = 0;
 
   readonly id = input.required<string>();
   readonly continuar = input<string>();
@@ -85,11 +124,40 @@ export class LeitorPage {
 
   readonly mostrarCapa = signal(true);
   readonly indiceCapitulo = signal(0);
-  readonly paragrafoDestacado = signal<number | null>(null);
+  readonly paragrafoReferencia = signal<number | null>(null);
   readonly textoSelecionado = signal('');
 
+  readonly aDescarregarLivro = signal(false);
   readonly mostrarListening = signal(false);
   readonly mostrarIndiceCapitulos = signal(false);
+  readonly mostrarEstudioTexto = signal(false);
+  readonly toastLeitor = signal('');
+
+  // Preferências visuais (Estúdio Aa)
+  readonly prefsLeitor = signal<PreferenciasLeitor>(PREFS_LEITOR_PADRAO);
+  readonly estiloFonteCss = computed(() => {
+    const f = this.prefsLeitor().fonte;
+    if (f === 'moderna') return "'Krub', system-ui, sans-serif";
+    if (f === 'classica') return "'Brygada 1918', Georgia, serif";
+    return "'Goudy Bookletter 1911', 'Brygada 1918', Georgia, serif";
+  });
+  readonly alturaLinhaCss = computed(() => {
+    const e = this.prefsLeitor().espacamento;
+    if (e === 'compacto') return '1.46';
+    if (e === 'amplo') return '1.86';
+    return '1.66';
+  });
+
+  // Mini-janela de anotação
+  readonly miniNotaAberta = signal(false);
+  readonly miniNotaIdEdicao = signal<string | null>(null);
+  readonly miniNotaCitacao = signal('');
+  readonly miniNotaComentario = signal('');
+  readonly miniNotaTags = signal('#anotação');
+  readonly miniNotaTipo = signal<TipoNotaLeitura>('nota');
+  readonly miniNotaCor = signal<CorDestaqueNota>('amarelo');
+  readonly coresDisponiveis: CorDestaqueNota[] = ['amarelo', 'menta', 'rosa', 'ambar'];
+  readonly tagsSugeridas = TAGS_SUGERIDAS_NOTA;
 
   readonly aConsultarIa = signal(false);
   readonly acaoIaAtual = signal<AcaoAssistenteFrase | null>(null);
@@ -108,6 +176,29 @@ export class LeitorPage {
     }
     return item.capitulos[this.indiceCapitulo()] ?? item.capitulos[0];
   });
+
+  readonly notasDoLivro = computed(() => {
+    const item = this.livro();
+    if (!item) return [];
+    return this.textbookService.todas().filter((n) => n.livroId === item.id);
+  });
+
+  readonly cronometroSessao = computed(() =>
+    formatarCronometroSessao(this.livrosService.segundosSessao()),
+  );
+
+  readonly minutosEstimadosCapitulo = computed(() => {
+    const cap = this.capituloAtual();
+    return cap ? estimarMinutosCapitulo(cap.paragrafos) : 1;
+  });
+
+  readonly progressoLivroRatio = computed(() => {
+    const item = this.livro();
+    if (!item || item.capitulos.length === 0) return 0;
+    return Math.min(1, (this.indiceCapitulo() + 1) / item.capitulos.length);
+  });
+
+  readonly progressoLivroPercent = computed(() => Math.round(this.progressoLivroRatio() * 100));
 
   readonly idiomaCapitulo = computed<'pt' | 'en'>(() => {
     const cap = this.capituloAtual();
@@ -189,6 +280,11 @@ export class LeitorPage {
       moonOutline,
       arrowForwardOutline,
       journalOutline,
+      createOutline,
+      trashOutline,
+      timeOutline,
+      colorPaletteOutline,
+      textOutline,
     });
 
     effect(() => {
@@ -203,66 +299,99 @@ export class LeitorPage {
     });
 
     if (typeof document !== 'undefined') {
-      const aoAlterarSelecao = () => {
-        if (this.mostrarCapa()) return;
+      const agendarLeituraSelecao = () => {
+        if (this.mostrarCapa() || this.miniNotaAberta()) return;
         if (this.selecaoTimer) clearTimeout(this.selecaoTimer);
         this.selecaoTimer = setTimeout(() => {
-          const sel = window.getSelection();
-          const trecho = sel?.toString().trim() ?? '';
-          if (trecho.length < 3) return;
-          const anchor = sel?.anchorNode;
-          const el = anchor instanceof Element ? anchor : anchor?.parentElement;
-          const pEl = el?.closest<HTMLElement>('[data-paragrafo-idx]');
-          if (!pEl) return;
-          const idx = Number.parseInt(pEl.dataset['paragrafoIdx'] ?? '', 10);
-          if (!Number.isFinite(idx)) return;
-          this.ultimoToqueParagrafoTs = Date.now();
-          this.paragrafoDestacado.set(idx);
-          this.textoSelecionado.set(trecho);
-          this.mostrarListening.set(false);
-          this.mostrarIndiceCapitulos.set(false);
-        }, 240);
+          this.processarSelecaoNativa();
+        }, 210);
       };
-      document.addEventListener('selectionchange', aoAlterarSelecao);
+
+      const aoMudarVisibilidade = () => {
+        if (document.visibilityState === 'hidden') {
+          void this.livrosService.adicionarSegundosLeituraAtiva(0, true);
+        }
+      };
+
+      document.addEventListener('selectionchange', agendarLeituraSelecao);
+      document.addEventListener('mouseup', agendarLeituraSelecao);
+      document.addEventListener('touchend', agendarLeituraSelecao);
+      document.addEventListener('visibilitychange', aoMudarVisibilidade);
+
       this.destroyRef.onDestroy(() => {
-        document.removeEventListener('selectionchange', aoAlterarSelecao);
+        document.removeEventListener('selectionchange', agendarLeituraSelecao);
+        document.removeEventListener('mouseup', agendarLeituraSelecao);
+        document.removeEventListener('touchend', agendarLeituraSelecao);
+        document.removeEventListener('visibilitychange', aoMudarVisibilidade);
         if (this.selecaoTimer) clearTimeout(this.selecaoTimer);
+        if (this.toastTimer) clearTimeout(this.toastTimer);
+        this.pararCronometroAtivo();
       });
     }
   }
 
   ionViewWillLeave(): void {
+    this.pararCronometroAtivo();
+    void this.livrosService.adicionarSegundosLeituraAtiva(0, true);
     void this.audiolivro.parar();
   }
 
   async ionViewWillEnter(): Promise<void> {
-    await Promise.all([
+    const [, , , prefsGuardadas] = await Promise.all([
       this.livrosService.carregar(),
       this.textbookService.carregar(),
       this.audiolivro.carregarConfig(),
+      this.storage.obter<PreferenciasLeitor>(CHAVE_PREFS_LEITOR, PREFS_LEITOR_PADRAO),
     ]);
+    this.prefsLeitor.set({ ...PREFS_LEITOR_PADRAO, ...prefsGuardadas });
+    this.livrosService.reiniciarSessaoLeitura();
+    this.iniciarCronometroAtivo();
 
     const item = this.livro();
-    if (item && this.continuar() === '1' && !this.abriuPorContinuar) {
+    if (
+      item &&
+      item.livroCompleto &&
+      item.textoUrl &&
+      (!item.descarregado || item.capitulos.length <= 2 || ehTextoComErrosOcr(item.capitulos))
+    ) {
+      this.aDescarregarLivro.set(true);
+      try {
+        await this.livrosService.descarregarLivro(item.id);
+      } catch {
+        // Mantém capítulos em cache se offline
+      } finally {
+        this.aDescarregarLivro.set(false);
+      }
+    }
+
+    const atualizado = this.livro();
+    if (atualizado && this.continuar() === '1' && !this.abriuPorContinuar) {
       this.abriuPorContinuar = true;
       const capGuardado =
-        typeof item.ultimoCapitulo === 'number'
-          ? item.ultimoCapitulo
-          : Math.max(0, Math.floor((item.paginaAtual - 1) / 10));
-      this.indiceCapitulo.set(Math.min(capGuardado, Math.max(0, item.capitulos.length - 1)));
+        typeof atualizado.ultimoCapitulo === 'number'
+          ? atualizado.ultimoCapitulo
+          : Math.max(0, Math.floor((atualizado.paginaAtual - 1) / 10));
+      this.indiceCapitulo.set(Math.min(capGuardado, Math.max(0, atualizado.capitulos.length - 1)));
       this.mostrarCapa.set(false);
     }
+  }
+
+  segmentarParagrafo(paragrafo: string): SegmentoParagrafoDestacado[] {
+    return segmentarParagrafoComNotas(paragrafo, this.notasDoLivro());
   }
 
   alternarVista(): void {
     const proximoMostrarCapa = !this.mostrarCapa();
     this.mostrarCapa.set(proximoMostrarCapa);
     const item = this.livro();
-    if (!proximoMostrarCapa && item) {
+    if (proximoMostrarCapa) {
+      this.fecharPainelFrase();
+      void this.livrosService.adicionarSegundosLeituraAtiva(0, true);
+    } else if (item) {
       void this.livrosService.registarLeitura(
         item.id,
         Math.max(item.paginaAtual, this.indiceCapitulo() * 10 + 1),
-        1,
+        0,
         this.indiceCapitulo(),
       );
     }
@@ -280,7 +409,7 @@ export class LeitorPage {
     await this.livrosService.registarLeitura(
       item.id,
       Math.min(item.totalPaginas, idx * 12 + 1),
-      2,
+      0,
       idx,
     );
   }
@@ -291,38 +420,13 @@ export class LeitorPage {
     await this.irParaCapitulo(this.indiceCapitulo() + delta);
   }
 
-  selecionarParagrafo(indice: number, textoParagrafo: string): void {
-    const selecaoNativa =
-      typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
-
-    const trecho =
-      selecaoNativa && selecaoNativa.length >= 3 && selecaoNativa.length <= textoParagrafo.length + 140
-        ? selecaoNativa
-        : textoParagrafo;
-
-    const agora = Date.now();
-    if (
-      this.paragrafoDestacado() === indice &&
-      this.textoSelecionado() === trecho &&
-      !selecaoNativa &&
-      agora - this.ultimoToqueParagrafoTs > 450
-    ) {
-      this.fecharPainelFrase();
-      return;
-    }
-
-    this.ultimoToqueParagrafoTs = agora;
-    this.paragrafoDestacado.set(indice);
-    this.textoSelecionado.set(trecho);
-    this.respostaIa.set('');
-    this.acaoIaAtual.set(null);
-    this.mostrarPerguntaIa.set(false);
-    this.mostrarListening.set(false);
-    this.mostrarIndiceCapitulos.set(false);
+  iniciarAudioDoParagrafo(indice: number): void {
+    this.paragrafoReferencia.set(indice);
+    void this.alternarAudio(indice);
   }
 
   fecharPainelFrase(): void {
-    this.paragrafoDestacado.set(null);
+    this.paragrafoReferencia.set(null);
     this.textoSelecionado.set('');
     this.respostaIa.set('');
     this.acaoIaAtual.set(null);
@@ -333,14 +437,147 @@ export class LeitorPage {
     }
   }
 
-  async guardarFraseNoTextBook(): Promise<void> {
+  async destacarRapido(cor: CorDestaqueNota): Promise<void> {
     const item = this.livro();
     const frase = this.textoSelecionado().trim();
     if (!item || !frase) return;
 
-    await this.textbookService.criarDestaqueRapido(item, frase);
-    await this.livrosService.registarLeitura(item.id, item.paginaAtual + 1, 1);
-    await this.feedback.sucesso('Frase destacada e guardada no TextBook!');
+    await this.textbookService.criarDestaqueRapido(item, frase, cor);
+    await this.livrosService.registarLeitura(item.id, Math.max(1, item.paginaAtual), 0);
+    this.fecharPainelFrase();
+    this.mostrarToastLeitor('Trecho destacado e guardado no TextBook!');
+  }
+
+  abrirMiniNota(trechoInicial?: string, corInicial: CorDestaqueNota = 'amarelo'): void {
+    const trecho = (trechoInicial ?? this.textoSelecionado()).trim();
+    this.miniNotaIdEdicao.set(null);
+    this.miniNotaCitacao.set(trecho);
+    this.miniNotaComentario.set('');
+    this.miniNotaTags.set('#anotação');
+    this.miniNotaTipo.set('nota');
+    this.miniNotaCor.set(corInicial);
+    this.abrirDialogMiniNota();
+  }
+
+  abrirNotaExistente(nota: NotaLeitura, evento?: Event): void {
+    evento?.stopPropagation();
+    this.miniNotaIdEdicao.set(nota.id);
+    this.miniNotaCitacao.set(nota.citacao);
+    this.miniNotaComentario.set(nota.comentario);
+    this.miniNotaTags.set(nota.tags.join(', '));
+    this.miniNotaTipo.set(nota.tipo);
+    this.miniNotaCor.set(nota.cor ?? (nota.tipo === 'destaque' ? 'amarelo' : 'ambar'));
+    this.abrirDialogMiniNota();
+  }
+
+  alternarTagSugerida(tag: string): void {
+    const atuais = this.miniNotaTags()
+      .split(/[\s,]+/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((t) => (t.startsWith('#') ? t : `#${t}`));
+    const existe = atuais.some((t) => t.toLowerCase() === tag.toLowerCase());
+    const atualizadas = existe
+      ? atuais.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+      : [...atuais.slice(0, 4), tag];
+    this.miniNotaTags.set(atualizadas.join(', '));
+  }
+
+  tagAtivaNaNota(tag: string): boolean {
+    return this.miniNotaTags().toLowerCase().includes(tag.toLowerCase());
+  }
+
+  async guardarMiniNota(): Promise<void> {
+    const item = this.livro();
+    const citacao = this.miniNotaCitacao().trim();
+    if (!item || citacao.length < 2) return;
+
+    const dados = {
+      livroId: item.id,
+      citacao,
+      comentario: this.miniNotaComentario().trim(),
+      tagsTexto: this.miniNotaTags().trim() || '#anotação',
+      tipo: this.miniNotaTipo(),
+      cor: this.miniNotaCor(),
+    };
+
+    const idEdicao = this.miniNotaIdEdicao();
+    if (idEdicao) {
+      await this.textbookService.atualizar(idEdicao, dados, item);
+      this.mostrarToastLeitor('Anotação atualizada no TextBook!');
+    } else {
+      await this.textbookService.criar(dados, item);
+      this.mostrarToastLeitor('Anotação guardada no livro e no TextBook!');
+    }
+
+    this.fecharDialogMiniNota();
+    this.fecharPainelFrase();
+  }
+
+  async eliminarNotaDoDialog(): Promise<void> {
+    const idEdicao = this.miniNotaIdEdicao();
+    if (!idEdicao) return;
+    await this.textbookService.eliminar(idEdicao);
+    this.fecharDialogMiniNota();
+    this.mostrarToastLeitor('Marcação removida do texto.');
+  }
+
+  fecharDialogMiniNota(): void {
+    const dlg = this.miniNotaDialogRef()?.nativeElement;
+    if (dlg?.open) {
+      dlg.close();
+    }
+    this.miniNotaAberta.set(false);
+  }
+
+  aoFecharDialogNota(): void {
+    const dlg = this.miniNotaDialogRef()?.nativeElement;
+    if (dlg) {
+      dlg.returnValue = '';
+    }
+    this.miniNotaAberta.set(false);
+  }
+
+  private dialogPointerDownFora = false;
+
+  aoPointerDownDialog(ev: PointerEvent): void {
+    const dlg = this.miniNotaDialogRef()?.nativeElement;
+    if (!dlg || ev.target !== dlg) {
+      this.dialogPointerDownFora = false;
+      return;
+    }
+    const rect = dlg.getBoundingClientRect();
+    this.dialogPointerDownFora =
+      ev.clientX < rect.left ||
+      ev.clientX > rect.right ||
+      ev.clientY < rect.top ||
+      ev.clientY > rect.bottom;
+  }
+
+  aoClicarDialogBackdrop(ev: MouseEvent): void {
+    const dlg = this.miniNotaDialogRef()?.nativeElement;
+    if (!dlg || !this.dialogPointerDownFora || ev.target !== dlg) return;
+    const rect = dlg.getBoundingClientRect();
+    const fora =
+      ev.clientX < rect.left ||
+      ev.clientX > rect.right ||
+      ev.clientY < rect.top ||
+      ev.clientY > rect.bottom;
+    this.dialogPointerDownFora = false;
+    if (fora) {
+      dlg.close();
+    }
+  }
+
+  async atualizarPrefsLeitor(parcial: Partial<PreferenciasLeitor>): Promise<void> {
+    const atual = this.prefsLeitor();
+    const proximo: PreferenciasLeitor = {
+      ...atual,
+      ...parcial,
+      tamanhoFonte: Math.max(14, Math.min(23, parcial.tamanhoFonte ?? atual.tamanhoFonte)),
+    };
+    this.prefsLeitor.set(proximo);
+    await this.storage.guardar(CHAVE_PREFS_LEITOR, proximo);
   }
 
   async consultarIaFrase(acao: AcaoAssistenteFrase): Promise<void> {
@@ -389,10 +626,11 @@ export class LeitorPage {
         comentario: explicacao,
         tagsTexto: '#ia, #explicação',
         tipo: 'nota',
+        cor: 'ambar',
       },
       item,
     );
-    await this.feedback.sucesso('Explicação da IA guardada no TextBook!');
+    this.mostrarToastLeitor('Explicação da IA guardada no TextBook!');
   }
 
   async alternarAudio(paragrafoInicial = 0): Promise<void> {
@@ -410,7 +648,7 @@ export class LeitorPage {
     const item = this.livro();
     if (!cap || !item) return;
 
-    await this.livrosService.registarLeitura(item.id, item.paginaAtual, 2);
+    await this.livrosService.registarLeitura(item.id, item.paginaAtual, 0);
     const prefixoCap = this.idiomaCapitulo() === 'pt' ? `Capítulo ${cap.numero}.` : `Chapter ${cap.numero}.`;
     const titulo = paragrafoInicial === 0 ? `${prefixoCap} ${cap.titulo}` : '';
 
@@ -422,8 +660,7 @@ export class LeitorPage {
   }
 
   async ouvirDoParagrafoSelecionado(): Promise<void> {
-    const idx = this.paragrafoDestacado();
-    if (idx === null) return;
+    const idx = this.paragrafoReferencia() ?? 0;
     await this.alternarAudio(idx);
   }
 
@@ -465,7 +702,7 @@ export class LeitorPage {
   }
 
   async comecarListeningDoInicio(): Promise<void> {
-    const inicio = this.paragrafoDestacado() ?? this.audiolivro.paragrafoAtivo() ?? 0;
+    const inicio = this.paragrafoReferencia() ?? this.audiolivro.paragrafoAtivo() ?? 0;
     this.mostrarListening.set(false);
     await this.alternarAudio(inicio);
   }
@@ -494,8 +731,99 @@ export class LeitorPage {
   }
 
   async criarNotaManual(): Promise<void> {
+    const sel = this.textoSelecionado().trim();
+    if (sel) {
+      this.abrirMiniNota(sel);
+      return;
+    }
     const item = this.livro();
     if (!item) return;
-    await this.router.navigate(['/textbook/nova'], { queryParams: { livroId: item.id } });
+    this.abrirMiniNota('');
+  }
+
+  private processarSelecaoNativa(): void {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      const ativo = document.activeElement;
+      if (
+        !ativo?.closest('.painel-frase-ia') &&
+        !this.aConsultarIa() &&
+        !this.respostaIa() &&
+        !this.mostrarPerguntaIa()
+      ) {
+        if (this.textoSelecionado()) {
+          this.paragrafoReferencia.set(null);
+          this.textoSelecionado.set('');
+        }
+      }
+      return;
+    }
+
+    const trecho = sel.toString().replace(/\s+/g, ' ').trim().slice(0, 1200);
+    if (trecho.length < 2) return;
+
+    const anchor = sel.anchorNode;
+    const focus = sel.focusNode;
+    const elAnchor = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const elFocus = focus instanceof Element ? focus : focus?.parentElement;
+    const pEl =
+      elAnchor?.closest<HTMLElement>('[data-paragrafo-idx]') ??
+      elFocus?.closest<HTMLElement>('[data-paragrafo-idx]');
+    if (!pEl) return;
+
+    const idx = Number.parseInt(pEl.dataset['paragrafoIdx'] ?? '', 10);
+    if (!Number.isFinite(idx)) return;
+
+    if (this.textoSelecionado() !== trecho) {
+      this.respostaIa.set('');
+      this.acaoIaAtual.set(null);
+      this.mostrarPerguntaIa.set(false);
+    }
+
+    this.paragrafoReferencia.set(idx);
+    this.textoSelecionado.set(trecho);
+    this.mostrarListening.set(false);
+    this.mostrarIndiceCapitulos.set(false);
+    this.mostrarEstudioTexto.set(false);
+  }
+
+  private abrirDialogMiniNota(): void {
+    this.miniNotaAberta.set(true);
+    requestAnimationFrame(() => {
+      const dlg = this.miniNotaDialogRef()?.nativeElement;
+      if (dlg && !dlg.open) {
+        dlg.showModal();
+      }
+    });
+  }
+
+  private iniciarCronometroAtivo(): void {
+    this.pararCronometroAtivo();
+    this.segundosTicksDesdeSync = 0;
+    this.leitorAtivoTimer = setInterval(() => {
+      if (this.mostrarCapa() || this.aDescarregarLivro()) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      this.segundosTicksDesdeSync += 1;
+      const deveSync = this.segundosTicksDesdeSync >= 15;
+      if (deveSync) {
+        this.segundosTicksDesdeSync = 0;
+      }
+      void this.livrosService.adicionarSegundosLeituraAtiva(1, deveSync);
+    }, 1000);
+  }
+
+  private pararCronometroAtivo(): void {
+    if (this.leitorAtivoTimer) {
+      clearInterval(this.leitorAtivoTimer);
+      this.leitorAtivoTimer = null;
+    }
+  }
+
+  private mostrarToastLeitor(msg: string): void {
+    this.toastLeitor.set(msg);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastLeitor.set('');
+    }, 2600);
   }
 }

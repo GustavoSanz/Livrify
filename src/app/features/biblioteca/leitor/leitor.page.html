@@ -1,8 +1,31 @@
-<ion-content class="leitor-papel" [fullscreen]="true">
+<ion-content
+  class="leitor-papel"
+  [attr.data-tema]="prefsLeitor().tema"
+  [style.--leitor-tam.px]="prefsLeitor().tamanhoFonte"
+  [style.--leitor-fonte]="estiloFonteCss()"
+  [style.--leitor-alt]="alturaLinhaCss()"
+  [fullscreen]="true"
+>
+  @if (!mostrarCapa()) {
+    <div class="barra-progresso-leitura-topo" aria-hidden="true">
+      <span [style.transform]="'scaleX(' + progressoLivroRatio() + ')'"></span>
+    </div>
+  }
+
+  @if (toastLeitor(); as toastMsg) {
+    <div class="toast-leitor-suave" role="status" aria-live="polite">{{ toastMsg }}</div>
+  }
+
   <div class="leitor-envoltorio">
     @if (livro(); as item) {
       <header class="leitor-cabecalho-figma">
         <span class="subtitulo-livro-topo">{{ capituloAtual()?.subtitulo || item.autor }}</span>
+        @if (!mostrarCapa()) {
+          <span class="meta-tempo-leitura-pilula" aria-label="Tempo ativo de leitura">
+            <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+            {{ cronometroSessao() }} · ~{{ minutosEstimadosCapitulo() }} min · {{ progressoLivroPercent() }}%
+          </span>
+        }
 
         <div class="pilula-flutuante-topo">
           <button
@@ -17,13 +40,30 @@
           <button
             type="button"
             class="btn-circulo-bege"
-            (click)="textoSelecionado() ? guardarFraseNoTextBook() : criarNotaManual()"
-            aria-label="Guardar no TextBook"
+            [class.ativo-escuro]="mostrarEstudioTexto()"
+            (click)="mostrarEstudioTexto.set(!mostrarEstudioTexto()); mostrarListening.set(false); mostrarIndiceCapitulos.set(false)"
+            aria-label="Aparência e tipografia de leitura"
+          >
+            Aa
+          </button>
+
+          <button
+            type="button"
+            class="btn-circulo-bege"
+            (click)="criarNotaManual()"
+            aria-label="Criar ou guardar anotação no TextBook"
           >
             <ion-icon name="bookmark-outline" aria-hidden="true"></ion-icon>
           </button>
         </div>
       </header>
+
+      @if (aDescarregarLivro()) {
+        <div class="carregando-livro-faixa" role="status">
+          <ion-spinner name="crescent" color="primary"></ion-spinner>
+          <span>A preparar edição completa e limpa...</span>
+        </div>
+      }
 
       @if (mostrarCapa()) {
         <section class="vista-capa animar-entrada" (click)="alternarVista()">
@@ -51,21 +91,33 @@
           </div>
 
           <p class="dica-destaque">
-            Toca ou seleciona qualquer frase para explicar com IA, traduzir, ouvir ou destacar no TextBook.
+            Seleciona qualquer palavra ou trecho livremente para anotar, destacar a cores, ouvir ou pedir ajuda à IA.
           </p>
 
-          @for (paragrafo of cap.paragrafos; track $index) {
-            <p
-              [id]="'paragrafo-' + $index"
-              [attr.data-paragrafo-idx]="$index"
-              class="paragrafo-figma"
-              [class.destacado]="paragrafoDestacado() === $index"
-              [class.em-leitura]="audiolivro.paragrafoAtivo() === $index"
-              (click)="selecionarParagrafo($index, paragrafo)"
-            >
-              {{ paragrafo }}
-            </p>
-          }
+          <div class="prose-continua">
+            @for (paragrafo of cap.paragrafos; track $index) {
+              <p
+                [id]="'paragrafo-' + $index"
+                [attr.data-paragrafo-idx]="$index"
+                class="paragrafo-continuo"
+                [class.em-leitura]="audiolivro.paragrafoAtivo() === $index"
+                (dblclick)="iniciarAudioDoParagrafo($index)"
+              >
+                @for (seg of segmentarParagrafo(paragrafo); track $index) {
+                  @if (seg.nota; as nota) {
+                    <mark
+                      class="trecho-marcado"
+                      [attr.data-cor]="seg.cor || 'amarelo'"
+                      tabindex="0"
+                      (click)="abrirNotaExistente(nota, $event)"
+                    >{{ seg.texto }}</mark>
+                  } @else {
+                    <span>{{ seg.texto }}</span>
+                  }
+                }
+              </p>
+            }
+          </div>
 
           <div class="controlos-capitulo">
             <ion-button
@@ -101,7 +153,7 @@
           type="button"
           class="btn-circulo-bege"
           [class.ativo-escuro]="!mostrarCapa() && !mostrarListening() && mostrarIndiceCapitulos()"
-          (click)="mostrarCapa() ? alternarVista() : mostrarIndiceCapitulos.set(!mostrarIndiceCapitulos()); mostrarListening.set(false)"
+          (click)="mostrarCapa() ? alternarVista() : mostrarIndiceCapitulos.set(!mostrarIndiceCapitulos()); mostrarListening.set(false); mostrarEstudioTexto.set(false)"
           aria-label="Abrir capítulo ou índice"
         >
           <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
@@ -111,7 +163,7 @@
           type="button"
           class="btn-circulo-bege"
           [class.ativo-escuro]="mostrarListening() || audiolivro.ativo()"
-          (click)="mostrarCapa() ? alternarVista() : null; mostrarListening.set(!mostrarListening()); mostrarIndiceCapitulos.set(false)"
+          (click)="mostrarCapa() ? alternarVista() : null; mostrarListening.set(!mostrarListening()); mostrarIndiceCapitulos.set(false); mostrarEstudioTexto.set(false)"
           aria-label="Abrir Listening e Vozes"
         >
           <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
@@ -120,15 +172,15 @@
         <button
           type="button"
           class="btn-circulo-bege"
-          [class.ativo-escuro]="paragrafoDestacado() !== null"
-          (click)="paragrafoDestacado() !== null ? consultarIaFrase('explicar') : criarNotaManual()"
-          aria-label="Assistente IA / TextBook"
+          [class.ativo-escuro]="textoSelecionado().length > 0"
+          (click)="textoSelecionado().length > 0 ? consultarIaFrase('explicar') : abrirMiniNota('')"
+          aria-label="Assistente IA / Anotação"
         >
           <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
         </button>
       </aside>
 
-      <!-- Barra inferior compacta e sempre visível do leitor de áudio (Figma 32:617 / 62:298) -->
+      <!-- Barra inferior compacta e sempre visível do leitor de áudio -->
       @if (!mostrarCapa()) {
         <div class="player-capsula-figma" aria-live="polite">
           <button
@@ -144,7 +196,7 @@
           <button
             type="button"
             class="btn-play-escuro"
-            (click)="alternarAudio(paragrafoDestacado() ?? 0)"
+            (click)="alternarAudio(paragrafoReferencia() ?? 0)"
             [attr.aria-label]="audiolivro.estado() === 'a_reproduzir' ? 'Pausar' : 'Reproduzir capítulo'"
           >
             @if (audiolivro.estado() === 'a_gerar') {
@@ -201,14 +253,25 @@
         <div class="toast-aviso-tts">{{ aviso }}</div>
       }
 
-      <!-- Painel flutuante de Opções da Frase & Assistente IA -->
-      @if (paragrafoDestacado() !== null && !mostrarListening() && !mostrarIndiceCapitulos()) {
+      <!-- Painel flutuante para trecho selecionado livremente -->
+      @if (textoSelecionado().length >= 2 && !mostrarListening() && !mostrarIndiceCapitulos() && !mostrarEstudioTexto()) {
         <section class="painel-frase-ia" aria-live="polite">
           <div class="painel-frase-topo">
-            <span class="frase-etiqueta">Frase selecionada</span>
-            <button type="button" class="btn-fechar-mini" (click)="fecharPainelFrase()" aria-label="Fechar seleção">
-              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
-            </button>
+            <span class="frase-etiqueta">Trecho selecionado</span>
+            <div class="swatches-cor-inline" aria-label="Destacar trecho diretamente">
+              @for (cor of coresDisponiveis; track cor) {
+                <button
+                  type="button"
+                  class="swatch-dot"
+                  [attr.data-cor]="cor"
+                  (click)="destacarRapido(cor)"
+                  [attr.aria-label]="'Destacar a ' + cor"
+                ></button>
+              }
+              <button type="button" class="btn-fechar-mini" (click)="fecharPainelFrase()" aria-label="Fechar seleção">
+                <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+              </button>
+            </div>
           </div>
 
           <p class="frase-preview">“{{ textoSelecionado() }}”</p>
@@ -217,6 +280,15 @@
             <button
               type="button"
               class="chip-acao-ia destaque"
+              (click)="abrirMiniNota(textoSelecionado())"
+            >
+              <ion-icon name="create-outline" aria-hidden="true"></ion-icon>
+              Anotar trecho
+            </button>
+
+            <button
+              type="button"
+              class="chip-acao-ia"
               [class.ativa]="acaoIaAtual() === 'explicar'"
               (click)="consultarIaFrase('explicar')"
             >
@@ -252,11 +324,6 @@
             >
               <ion-icon name="chatbubble-ellipses-outline" aria-hidden="true"></ion-icon>
               Perguntar
-            </button>
-
-            <button type="button" class="chip-acao-ia" (click)="guardarFraseNoTextBook()">
-              <ion-icon name="bookmark-outline" aria-hidden="true"></ion-icon>
-              TextBook
             </button>
 
             <button type="button" class="chip-acao-ia" (click)="ouvirDoParagrafoSelecionado()">
@@ -504,6 +571,248 @@
           </button>
         </section>
       }
+
+      <!-- Sheet: Estúdio Tipográfico (Aa) -->
+      @if (mostrarEstudioTexto()) {
+        <div class="sheet-backdrop" (click)="mostrarEstudioTexto.set(false)"></div>
+        <section class="listening-sheet" role="dialog" aria-label="Estúdio de Leitura">
+          <div class="sheet-pegador" aria-hidden="true"></div>
+          <header class="listening-topo">
+            <h2>Estúdio de Leitura</h2>
+            <button type="button" class="btn-fechar-mini" (click)="mostrarEstudioTexto.set(false)" aria-label="Fechar estúdio">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </header>
+
+          <span class="listening-secao-rotulo">Papel & Conforto Visual</span>
+          <div class="estudio-tema-grid">
+            <button
+              type="button"
+              class="estudio-tema-btn creme"
+              [class.ativa]="prefsLeitor().tema === 'creme'"
+              (click)="atualizarPrefsLeitor({ tema: 'creme' })"
+            >
+              Creme
+            </button>
+            <button
+              type="button"
+              class="estudio-tema-btn sepia"
+              [class.ativa]="prefsLeitor().tema === 'sepia'"
+              (click)="atualizarPrefsLeitor({ tema: 'sepia' })"
+            >
+              Sépia
+            </button>
+            <button
+              type="button"
+              class="estudio-tema-btn noite"
+              [class.ativa]="prefsLeitor().tema === 'noite'"
+              (click)="atualizarPrefsLeitor({ tema: 'noite' })"
+            >
+              Noite
+            </button>
+          </div>
+
+          <div class="estudio-leitura-linha">
+            <span class="listening-secao-rotulo" style="margin: 0;">Tamanho ({{ prefsLeitor().tamanhoFonte }} px)</span>
+            <div class="swatches-cor-inline">
+              <button
+                type="button"
+                class="chip-acao-ia"
+                (click)="atualizarPrefsLeitor({ tamanhoFonte: prefsLeitor().tamanhoFonte - 1 })"
+                aria-label="Diminuir letra"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                class="chip-acao-ia"
+                (click)="atualizarPrefsLeitor({ tamanhoFonte: prefsLeitor().tamanhoFonte + 1 })"
+                aria-label="Aumentar letra"
+              >
+                A+
+              </button>
+            </div>
+          </div>
+
+          <span class="listening-secao-rotulo">Tipo de Letra</span>
+          <div class="acoes-frase-ia" style="margin-bottom: 0.75rem;">
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().fonte === 'literaria'"
+              (click)="atualizarPrefsLeitor({ fonte: 'literaria' })"
+            >
+              Literária
+            </button>
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().fonte === 'classica'"
+              (click)="atualizarPrefsLeitor({ fonte: 'classica' })"
+            >
+              Clássica
+            </button>
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().fonte === 'moderna'"
+              (click)="atualizarPrefsLeitor({ fonte: 'moderna' })"
+            >
+              Moderna
+            </button>
+          </div>
+
+          <span class="listening-secao-rotulo">Espaçamento das Linhas</span>
+          <div class="acoes-frase-ia">
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().espacamento === 'compacto'"
+              (click)="atualizarPrefsLeitor({ espacamento: 'compacto' })"
+            >
+              Compacto
+            </button>
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().espacamento === 'normal'"
+              (click)="atualizarPrefsLeitor({ espacamento: 'normal' })"
+            >
+              Confortável
+            </button>
+            <button
+              type="button"
+              class="chip-acao-ia"
+              [class.ativa]="prefsLeitor().espacamento === 'amplo'"
+              (click)="atualizarPrefsLeitor({ espacamento: 'amplo' })"
+            >
+              Arejado
+            </button>
+          </div>
+        </section>
+      }
+
+      <!-- Mini-janela nativa de Anotação (<dialog> com light-dismiss) -->
+      <dialog
+        #miniNotaDialog
+        class="mini-nota-dialog"
+        closedby="any"
+        aria-labelledby="mini-nota-titulo"
+        (close)="aoFecharDialogNota()"
+        (pointerdown)="aoPointerDownDialog($event)"
+        (click)="aoClicarDialogBackdrop($event)"
+      >
+        <div class="mini-nota-cabecalho">
+          <h1 id="mini-nota-titulo">
+            {{ miniNotaIdEdicao() ? 'Editar anotação' : 'Anotar passagem' }}
+          </h1>
+          <button
+            type="button"
+            class="btn-fechar-mini"
+            (click)="fecharDialogMiniNota()"
+            aria-label="Fechar janela de anotação"
+          >
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+          </button>
+        </div>
+
+        <div class="mini-nota-barra-cores">
+          <div class="mini-nota-tipos">
+            <button
+              type="button"
+              [class.ativa]="miniNotaTipo() === 'nota'"
+              (click)="miniNotaTipo.set('nota')"
+            >
+              Nota
+            </button>
+            <button
+              type="button"
+              [class.ativa]="miniNotaTipo() === 'destaque'"
+              (click)="miniNotaTipo.set('destaque')"
+            >
+              Destaque
+            </button>
+          </div>
+
+          <div class="swatches-cor-inline">
+            @for (cor of coresDisponiveis; track cor) {
+              <button
+                type="button"
+                class="swatch-dot"
+                [attr.data-cor]="cor"
+                [class.ativa]="miniNotaCor() === cor"
+                (click)="miniNotaCor.set(cor)"
+                [attr.aria-label]="'Cor ' + cor"
+              >
+                @if (miniNotaCor() === cor) {
+                  <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                }
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="mini-nota-campo">
+          <label for="mini-citacao-input">Trecho do livro</label>
+          <textarea
+            id="mini-citacao-input"
+            rows="3"
+            placeholder="Cola ou ajusta o trecho que queres guardar..."
+            [ngModel]="miniNotaCitacao()"
+            (ngModelChange)="miniNotaCitacao.set($event)"
+          ></textarea>
+        </div>
+
+        <div class="mini-nota-campo">
+          <label for="mini-comentario-input">Tua reflexão</label>
+          <textarea
+            id="mini-comentario-input"
+            rows="3"
+            autofocus
+            placeholder="O que este trecho te faz pensar?"
+            [ngModel]="miniNotaComentario()"
+            (ngModelChange)="miniNotaComentario.set($event)"
+          ></textarea>
+        </div>
+
+        <div class="mini-nota-campo">
+          <span class="mini-nota-label">Etiquetas</span>
+          <div class="acoes-frase-ia" style="margin-bottom: 0.35rem;">
+            @for (tag of tagsSugeridas; track tag) {
+              <button
+                type="button"
+                class="chip-acao-ia"
+                [class.ativa]="tagAtivaNaNota(tag)"
+                (click)="alternarTagSugerida(tag)"
+              >
+                {{ tag }}
+              </button>
+            }
+          </div>
+          <input
+            type="text"
+            placeholder="#favorita, #clássico"
+            [ngModel]="miniNotaTags()"
+            (ngModelChange)="miniNotaTags.set($event)"
+          />
+        </div>
+
+        <div class="mini-nota-acoes">
+          @if (miniNotaIdEdicao()) {
+            <button type="button" class="btn-eliminar-nota" (click)="eliminarNotaDoDialog()">
+              Eliminar
+            </button>
+          }
+          <button
+            type="button"
+            class="btn-guardar-nota"
+            [disabled]="miniNotaCitacao().trim().length < 2"
+            (click)="guardarMiniNota()"
+          >
+            Guardar no TextBook
+          </button>
+        </div>
+      </dialog>
     } @else {
       <div class="livrify-cartao estado-vazio">
         <p>Livro não encontrado.</p>
