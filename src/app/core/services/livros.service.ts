@@ -11,6 +11,11 @@ import { ApiServidorService } from './api-servidor.service';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
 import { converterTextoEmCapitulos, importarLivroDeFicheiro } from '../utils/importador-livro';
+import {
+  correspondeGithubLivre,
+  normalizarTextoPesquisa,
+  pontuarResultadoOnline,
+} from '../utils/pesquisa-livros.util';
 
 const CHAVE_ONBOARDING = 'livrify-onboarding-visto';
 import { resolverCandidatosServidor } from '../utils/proxy-urls.util';
@@ -215,7 +220,7 @@ const CATALOGO_INICIAL: Livro[] = [
     tamanho: '2.9 mb',
     sinopse:
       'Versão moderna e viciante onde Harry cresce apaixonado por ciência e pensamento crítico ao entrar em Hogwarts — texto integral gratuito.',
-    capaUrl: 'https://covers.openlibrary.org/b/id/8044459-L.jpg',
+    capaUrl: 'assets/images/capa-hpmor.jpg',
     totalPaginas: 660,
     paginaAtual: 1,
     descarregado: false,
@@ -713,7 +718,7 @@ export class LivrosService {
     [...this.livrosSignal()]
       .filter((l) => l.ultimaLeituraEm || l.descarregado)
       .sort((a, b) => (b.ultimaLeituraEm ?? '').localeCompare(a.ultimaLeituraEm ?? ''))
-      .slice(0, 6),
+      .slice(0, 12),
   );
 
   /** Sugestões curadas "For You" priorizando livros recentes e completos */
@@ -966,10 +971,10 @@ export class LivrosService {
     }
 
     const resultados = await Promise.allSettled(tarefas);
-    const combinados: ResultadoApiLivro[] = [];
+    const combinados: { item: ResultadoApiLivro; indice: number }[] = [];
     for (const res of resultados) {
       if (res.status === 'fulfilled') {
-        combinados.push(...res.value);
+        res.value.forEach((item, idx) => combinados.push({ item, indice: idx }));
       }
     }
 
@@ -977,27 +982,26 @@ export class LivrosService {
       throw new Error('Não foi possível consultar as APIs de livros.');
     }
 
-    const vistos = new Map<string, ResultadoApiLivro>();
-    for (const item of combinados) {
-      const chave = `${item.titulo.toLowerCase().trim()}|${item.autor.toLowerCase().trim()}`;
+    const baseModo =
+      modo === 'completos'
+        ? combinados.filter((entrada) => entrada.item.livroCompleto)
+        : combinados;
+
+    const listaTrabalho = modo === 'completos' ? baseModo : combinados;
+
+    const vistos = new Map<string, { item: ResultadoApiLivro; indice: number; pontos: number }>();
+    for (const { item, indice } of listaTrabalho) {
+      const chave = `${normalizarTextoPesquisa(item.titulo)}|${normalizarTextoPesquisa(item.autor)}`;
+      const pontos = pontuarResultadoOnline(item, query, modo, indice);
       const atual = vistos.get(chave);
-      if (!atual || (item.livroCompleto && !atual.livroCompleto)) {
-        vistos.set(chave, item);
+      if (!atual || pontos > atual.pontos || (item.livroCompleto && !atual.item.livroCompleto && pontos >= atual.pontos - 10)) {
+        vistos.set(chave, { item, indice, pontos });
       }
     }
 
     return [...vistos.values()]
-      .sort((a, b) => {
-        if (modo === 'contemporaneos') {
-          const anoA = Number.parseInt(a.anoPublicado, 10) || 0;
-          const anoB = Number.parseInt(b.anoPublicado, 10) || 0;
-          return (
-            Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto)) ||
-            anoB - anoA
-          );
-        }
-        return Number(Boolean(b.livroCompleto)) - Number(Boolean(a.livroCompleto));
-      })
+      .sort((a, b) => b.pontos - a.pontos || a.indice - b.indice)
+      .map((entrada) => entrada.item)
       .slice(0, 14);
   }
 
@@ -1059,7 +1063,7 @@ export class LivrosService {
           anoPublicado: livro.authors?.[0]?.birth_year
             ? `Séc. ${Math.floor(livro.authors[0].birth_year / 100) + 1}`
             : 'Domínio Público',
-          capaUrl: formats['image/jpeg'] || 'assets/shapes.svg',
+          capaUrl: formats['image/jpeg'] || 'assets/images/capa-padrao.svg',
           categoria: this.mapearCategoria(livro.subjects),
           textoUrl: urlTxt,
           livroCompleto: true,
@@ -1073,26 +1077,41 @@ export class LivrosService {
     query: string,
     modo: 'todos' | 'contemporaneos' | 'completos',
   ): Promise<ResultadoApiLivro[]> {
-    const qCompleta =
-      modo === 'contemporaneos'
-        ? `${query} first_publish_year:[2000 TO 2026]`
-        : modo === 'completos'
-          ? `${query} ebook_access:public`
-          : query;
+    const qCompleta = modo === 'completos' ? `${query} ebook_access:public` : query;
 
     const url =
       `https://openlibrary.org/search.json?q=${encodeURIComponent(qCompleta)}` +
-      '&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
+      '&limit=18&fields=key,title,author_name,first_publish_year,cover_i,subject,first_sentence,number_of_pages_median,ia,ebook_access';
 
-    const resposta = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!resposta.ok) {
-      throw new Error('Não foi possível contactar a Open Library.');
+    let dados: OpenLibraryResposta | null = null;
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await CapacitorHttp.get({
+          url,
+          connectTimeout: 10000,
+          readTimeout: 12000,
+        });
+        if (res.status >= 200 && res.status < 300) {
+          dados =
+            typeof res.data === 'string'
+              ? (JSON.parse(res.data) as OpenLibraryResposta)
+              : (res.data as OpenLibraryResposta);
+        }
+      } catch {
+        // fallback abaixo via fetch padrão
+      }
     }
 
-    const dados = (await resposta.json()) as OpenLibraryResposta;
+    if (!dados) {
+      const resposta = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!resposta.ok) {
+        throw new Error('Não foi possível contactar a Open Library.');
+      }
+      dados = (await resposta.json()) as OpenLibraryResposta;
+    }
+
     return (dados.docs ?? [])
       .filter((doc) => Boolean(doc.title))
-      .sort((a, b) => Number(Boolean(b.cover_i)) - Number(Boolean(a.cover_i)))
       .map((doc, indice) => {
         const frase = Array.isArray(doc.first_sentence)
           ? doc.first_sentence[0]
@@ -1114,7 +1133,7 @@ export class LivrosService {
             ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
             : iaPreferido
               ? `https://archive.org/services/img/${iaPreferido}`
-              : 'assets/shapes.svg',
+              : 'assets/images/capa-padrao.svg',
           categoria: this.mapearCategoria(doc.subject, doc.first_publish_year),
           textoUrl: iaPublico ? `ia://${iaPublico}` : undefined,
           livroCompleto: Boolean(iaPublico),
@@ -1220,7 +1239,7 @@ export class LivrosService {
         if (res.ok) {
           const dados = (await res.json()) as { results?: ResultadoApiLivro[] };
           if (Array.isArray(dados?.results)) {
-            return dados.results;
+            return dados.results.filter((item) => correspondeGithubLivre(item, query));
           }
         }
       } catch {

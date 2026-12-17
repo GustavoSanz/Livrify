@@ -49,6 +49,7 @@ export class InicioPage {
   readonly utilizador = this.authService.utilizador;
   readonly recentes = this.livrosService.recentementeLidos;
   readonly pesquisa = signal('');
+  private aNavegarPesquisa = false;
 
   constructor() {
     addIcons({
@@ -63,13 +64,37 @@ export class InicioPage {
   }
 
   ionViewWillEnter(): void {
+    this.aNavegarPesquisa = false;
     void this.livrosService.carregar();
   }
 
-  async pesquisar(): Promise<void> {
-    const termo = this.pesquisa().trim();
-    await this.router.navigate(['/tabs/library'], {
-      queryParams: termo ? { q: termo } : undefined,
-    });
+  aoAlterarPesquisa(evento: Event): void {
+    const ev = evento as CustomEvent<{ value?: string | null }>;
+    this.pesquisa.set(String(ev.detail?.value ?? ''));
+  }
+
+  aoFalharCapa(evento: Event): void {
+    const img = evento.target as HTMLImageElement | null;
+    if (!img || img.dataset['fallbackAplicado']) return;
+    img.dataset['fallbackAplicado'] = '1';
+    img.src = 'assets/images/capa-padrao.svg';
+  }
+
+  async pesquisar(barraPesquisa?: IonSearchbar, evento?: Event): Promise<void> {
+    evento?.preventDefault();
+    if (this.aNavegarPesquisa) return;
+    this.aNavegarPesquisa = true;
+
+    try {
+      const valorAtual = String(barraPesquisa?.value ?? this.pesquisa()).trim();
+      this.pesquisa.set(valorAtual);
+      await this.router.navigate(['/tabs/library'], {
+        queryParams: valorAtual ? { q: valorAtual, auto: String(Date.now()) } : undefined,
+      });
+    } finally {
+      setTimeout(() => {
+        this.aNavegarPesquisa = false;
+      }, 250);
+    }
   }
 }

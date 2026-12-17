@@ -23,34 +23,38 @@
 <ion-content class="livrify-fundo ion-padding-horizontal ion-padding-bottom">
   <div class="conteudo-estreito">
     <search>
-      <form (ngSubmit)="pesquisar()" class="barra-pesquisa-form">
+      <form (ngSubmit)="pesquisar(barraPesquisa, $event)" class="barra-pesquisa-form">
         <ion-searchbar
+          #barraPesquisa
           placeholder="Search in livrify library"
           [(ngModel)]="pesquisa"
           name="pesquisa"
+          [debounce]="0"
           enterkeyhint="search"
-          (keyup.enter)="pesquisar()"
+          (ionInput)="aoAlterarPesquisa($event)"
+          (ionClear)="pesquisa.set('')"
+          (keydown.enter)="pesquisar(barraPesquisa, $event)"
           class="barra-pesquisa"
         ></ion-searchbar>
       </form>
     </search>
 
     <section class="secao">
-      <div class="secao-topo">
-        <h2 class="livrify-titulo">Recently read</h2>
-        <a routerLink="/tabs/library" class="ver-tudo">
-          See All <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
-        </a>
-      </div>
+      <h2 class="livrify-titulo">Recently read</h2>
 
-      <div class="livrify-cartao">
+      <div class="livrify-cartao cartao-recentes">
         @if (recentes().length === 0) {
           <p class="estado-vazio">Ainda não abriste nenhum livro.</p>
         } @else {
-          <div class="grelha-recentes">
-            @for (livro of recentes().slice(0, 3); track livro.id) {
-              <a [routerLink]="['/livro', livro.id]" class="cartao-livro">
-                <img [src]="livro.capaUrl" [alt]="'Capa de ' + livro.titulo" class="livrify-capa" />
+          <div class="carrossel-recentes" role="region" aria-label="Livros lidos recentemente">
+            @for (livro of recentes(); track livro.id) {
+              <a [routerLink]="['/livro', livro.id]" class="cartao-livro cartao-livro-carrossel">
+                <img
+                  [src]="livro.capaUrl"
+                  [alt]="'Capa de ' + livro.titulo"
+                  (error)="aoFalharCapa($event)"
+                  class="livrify-capa"
+                />
                 <span class="livro-titulo">{{ livro.titulo }}</span>
                 <span class="livro-autor">{{ livro.autor }}</span>
               </a>

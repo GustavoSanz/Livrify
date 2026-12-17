@@ -882,6 +882,44 @@ function normalizarUrlGithubParaRaw(url) {
   return url;
 }
 
+function normalizarTextoPesquisa(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function tokenizarPalavrasPesquisa(texto) {
+  const norm = normalizarTextoPesquisa(texto);
+  return norm ? norm.split(/[^a-z0-9]+/i).filter(Boolean) : [];
+}
+
+function pontuarItemGithub(item, termos, queryNorm) {
+  const tituloNorm = normalizarTextoPesquisa(item.titulo);
+  const autorLimpo = normalizarTextoPesquisa(
+    String(item.autor || '')
+      .replace(/•\s*github\s*\([^)]+\)/gi, '')
+      .replace(/\((?:pdf|epub|txt|pt-pt|pt-br|en)\)/gi, ''),
+  );
+  const palavrasTitulo = tokenizarPalavrasPesquisa(tituloNorm);
+  const palavrasAutor = tokenizarPalavrasPesquisa(autorLimpo);
+  const todasPalavras = [...palavrasTitulo, ...palavrasAutor];
+
+  const bateTodos = termos.every(
+    (t) => todasPalavras.some((p) => p.startsWith(t)) || (t.length >= 4 && tituloNorm.includes(t)),
+  );
+  if (!bateTodos) return 0;
+
+  let pontos = 10;
+  if (tituloNorm === queryNorm) pontos += 120;
+  else if (tituloNorm.startsWith(queryNorm)) pontos += 80;
+  if (termos.every((t) => palavrasTitulo.some((p) => p.startsWith(t)) || (t.length >= 4 && tituloNorm.includes(t)))) {
+    pontos += 50;
+  }
+  return pontos;
+}
+
 async function obterCatalogoGitHub(query = '') {
   const agora = Date.now();
   if (agora > cacheCatalogoGithub.expiraEm || cacheCatalogoGithub.itens.length === 0) {
@@ -961,19 +999,19 @@ async function obterCatalogoGitHub(query = '') {
     }
   }
 
-  const termos = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
+  const queryNorm = normalizarTextoPesquisa(query);
+  const brutos = tokenizarPalavrasPesquisa(queryNorm);
+  const filtradosComDois = brutos.filter((t) => t.length >= 2);
+  const termos = filtradosComDois.length > 0 ? filtradosComDois : brutos;
   if (termos.length === 0) {
     return cacheCatalogoGithub.itens.slice(0, 10);
   }
 
   return cacheCatalogoGithub.itens
-    .filter((item) => {
-      const alvo = `${item.titulo} ${item.autor} ${item.primeiraFrase || ''}`.toLowerCase();
-      return termos.every((t) => alvo.includes(t));
-    })
+    .map((item) => ({ item, pontos: pontuarItemGithub(item, termos, queryNorm) }))
+    .filter((entry) => entry.pontos > 0)
+    .sort((a, b) => b.pontos - a.pontos)
+    .map((entry) => entry.item)
     .slice(0, 10);
 }
 

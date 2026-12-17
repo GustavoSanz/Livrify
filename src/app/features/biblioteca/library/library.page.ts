@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -28,6 +28,7 @@ import { CategoriaLivro, ResultadoApiLivro } from '../../../core/models/livro.mo
 import { FeedbackService } from '../../../core/services/feedback.service';
 import { IaService } from '../../../core/services/ia.service';
 import { LivrosService } from '../../../core/services/livros.service';
+import { pontuarLivroLocal } from '../../../core/utils/pesquisa-livros.util';
 
 @Component({
   selector: 'app-library',
@@ -52,10 +53,16 @@ export class LibraryPage {
   private readonly feedback = inject(FeedbackService);
   protected readonly iaService = inject(IaService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly q = input<string>();
+  readonly auto = input<string>();
   readonly categoria = input<string>();
   readonly browse = input<string>();
+
+  private timerPesquisaAuto: ReturnType<typeof setTimeout> | null = null;
+  private pesquisaSeq = 0;
+  private ultimoAutoProcessado = '';
 
   readonly categorias: CategoriaLivro[] = ['All', 'Romance', 'Action', 'Contemporâneo', 'Classics'];
   readonly categoriaAtiva = signal<CategoriaLivro>('All');
@@ -85,19 +92,30 @@ export class LibraryPage {
     const tag = this.filtroTag();
     const serie = this.filtroSerie();
     const formato = this.filtroFormato();
-    const termo = this.pesquisa().trim().toLowerCase();
+    const termo = this.pesquisa().trim();
 
-    return this.livrosService.livros().filter((livro) => {
-      const bateCategoria = cat === 'All' || livro.categoria === cat;
-      const bateTag = !tag || (livro.tags ?? [livro.categoria]).includes(tag);
-      const bateSerie = !serie || livro.serie === serie;
-      const bateFormato = !formato || livro.formato.toUpperCase() === formato.toUpperCase();
-      const batePesquisa =
-        !termo ||
-        livro.titulo.toLowerCase().includes(termo) ||
-        livro.autor.toLowerCase().includes(termo);
-      return bateCategoria && bateTag && bateSerie && bateFormato && batePesquisa;
-    });
+    const filtrados = this.livrosService
+      .livros()
+      .filter((livro) => {
+        const bateCategoria = cat === 'All' || livro.categoria === cat;
+        const bateTag = !tag || (livro.tags ?? [livro.categoria]).includes(tag);
+        const bateSerie = !serie || livro.serie === serie;
+        const bateFormato = !formato || livro.formato.toUpperCase() === formato.toUpperCase();
+        return bateCategoria && bateTag && bateSerie && bateFormato;
+      })
+      .map((livro) => ({
+        livro,
+        pontos: pontuarLivroLocal(livro, termo),
+      }))
+      .filter((entrada) => entrada.pontos > 0);
+
+    if (!termo) {
+      return filtrados.map((entrada) => entrada.livro);
+    }
+
+    return filtrados
+      .sort((a, b) => b.pontos - a.pontos || a.livro.titulo.localeCompare(b.livro.titulo))
+      .map((entrada) => entrada.livro);
   });
 
   constructor() {
@@ -112,19 +130,44 @@ export class LibraryPage {
       eyeOutline,
       documentAttachOutline: addCircleOutline,
     });
+
+    this.destroyRef.onDestroy(() => this.cancelarTimerAuto());
+
+    effect(() => {
+      const termoUrl = this.q();
+      const autoUrl = this.auto() ?? '';
+      const catUrl = this.categoria();
+
+      untracked(() => {
+        if (catUrl && this.categorias.includes(catUrl as CategoriaLivro)) {
+          this.categoriaAtiva.set(catUrl as CategoriaLivro);
+        }
+
+        if (termoUrl !== undefined) {
+          const limpo = termoUrl.trim();
+          this.pesquisa.set(limpo);
+          if (autoUrl && autoUrl !== this.ultimoAutoProcessado && limpo) {
+            this.ultimoAutoProcessado = autoUrl;
+            this.categoriaAtiva.set('All');
+            this.filtroTag.set('');
+            this.filtroSerie.set('');
+            this.filtroFormato.set('');
+            this.cancelarTimerAuto();
+            void this.pesquisarNaApi(true);
+          }
+        }
+      });
+    });
   }
 
   ionViewWillEnter(): void {
     void this.livrosService.carregar();
+  }
 
-    const termoUrl = this.q();
-    if (termoUrl !== undefined) {
-      this.pesquisa.set(termoUrl);
-    }
-
-    const catUrl = this.categoria();
-    if (catUrl && this.categorias.includes(catUrl as CategoriaLivro)) {
-      this.categoriaAtiva.set(catUrl as CategoriaLivro);
+  private cancelarTimerAuto(): void {
+    if (this.timerPesquisaAuto) {
+      clearTimeout(this.timerPesquisaAuto);
+      this.timerPesquisaAuto = null;
     }
   }
 
@@ -133,11 +176,64 @@ export class LibraryPage {
   }
 
   limparFiltros(): void {
+    this.cancelarTimerAuto();
+    this.pesquisaSeq++;
     this.categoriaAtiva.set('All');
     this.filtroTag.set('');
     this.filtroSerie.set('');
     this.filtroFormato.set('');
     this.pesquisa.set('');
+    this.resultadosApi.set([]);
+    this.erroApi.set('');
+    this.aPesquisarApi.set(false);
+  }
+
+  aoAlterarPesquisa(evento: Event): void {
+    const ev = evento as CustomEvent<{ value?: string | null }>;
+    const valor = String(ev.detail?.value ?? '');
+    this.pesquisa.set(valor);
+    this.erroApi.set('');
+    this.cancelarTimerAuto();
+
+    const termo = valor.trim();
+    if (!termo) {
+      this.pesquisaSeq++;
+      this.resultadosApi.set([]);
+      this.aPesquisarApi.set(false);
+      return;
+    }
+
+    if (termo.length >= 3 && this.livrosFiltrados().length === 0) {
+      this.timerPesquisaAuto = setTimeout(() => {
+        if (this.pesquisa().trim() === termo && this.livrosFiltrados().length === 0) {
+          void this.pesquisarNaApi(true);
+        }
+      }, 550);
+    }
+  }
+
+  aoLimparPesquisa(): void {
+    this.cancelarTimerAuto();
+    this.pesquisaSeq++;
+    this.pesquisa.set('');
+    this.resultadosApi.set([]);
+    this.erroApi.set('');
+    this.aPesquisarApi.set(false);
+  }
+
+  alterarModoOnline(modo: 'todos' | 'contemporaneos' | 'completos'): void {
+    if (this.modoPesquisaOnline() === modo) return;
+    this.modoPesquisaOnline.set(modo);
+    if (this.pesquisa().trim() && (this.resultadosApi().length > 0 || this.erroApi())) {
+      void this.pesquisarNaApi(true);
+    }
+  }
+
+  aoFalharCapa(evento: Event): void {
+    const img = evento.target as HTMLImageElement | null;
+    if (!img || img.dataset['fallbackAplicado']) return;
+    img.dataset['fallbackAplicado'] = '1';
+    img.src = 'assets/images/capa-padrao.svg';
   }
 
   async aoSelecionarFicheiro(evento: Event): Promise<void> {
@@ -160,13 +256,21 @@ export class LibraryPage {
     }
   }
 
-  async pesquisarNaApi(): Promise<void> {
-    const termo = this.pesquisa().trim();
+  async pesquisarNaApi(silencioso = false, barraPesquisa?: IonSearchbar, evento?: Event): Promise<void> {
+    evento?.preventDefault();
+    this.cancelarTimerAuto();
+
+    const termo = String(barraPesquisa?.value ?? this.pesquisa()).trim();
+    this.pesquisa.set(termo);
+
     if (!termo) {
-      await this.feedback.erro('Escreve o nome de um livro ou autor para procurar online.');
+      if (!silencioso) {
+        await this.feedback.erro('Escreve o nome de um livro ou autor para procurar online.');
+      }
       return;
     }
 
+    const seq = ++this.pesquisaSeq;
     this.aPesquisarApi.set(true);
     this.erroApi.set('');
     try {
@@ -174,14 +278,18 @@ export class LibraryPage {
         termo,
         this.modoPesquisaOnline(),
       );
+      if (seq !== this.pesquisaSeq) return;
       this.resultadosApi.set(resultados);
       if (resultados.length === 0) {
         this.erroApi.set('Nenhum livro encontrado online para essa pesquisa.');
       }
     } catch {
+      if (seq !== this.pesquisaSeq) return;
       this.erroApi.set('Sem ligação ou erro ao consultar as APIs de livros.');
     } finally {
-      this.aPesquisarApi.set(false);
+      if (seq === this.pesquisaSeq) {
+        this.aPesquisarApi.set(false);
+      }
     }
   }
 
