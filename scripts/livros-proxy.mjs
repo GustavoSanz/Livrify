@@ -506,96 +506,56 @@ const cacheCandidatosIa = {
   itens: [],
 };
 
-function limparHtmlBreve(html = '') {
-  return String(html)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-async function pesquisarAppleBooks(query, limit = 10) {
-  const termo = String(query || '').trim();
-  if (!termo) return [];
-  const urls = [
-    `https://itunes.apple.com/search?term=${encodeURIComponent(termo)}&media=ebook&country=pt&limit=${limit}`,
-    `https://itunes.apple.com/search?term=${encodeURIComponent(termo)}&media=ebook&country=us&limit=${limit}`,
-  ];
-  const respostas = await Promise.allSettled(
-    urls.map((u) =>
-      fetch(u, {
-        headers: { 'User-Agent': 'Livrify/1.4 (Android; Ionic)', Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
-      }).then((r) => (r.ok ? r.json() : { results: [] })),
-    ),
-  );
-  const combinados = [];
-  for (const res of respostas) {
-    if (res.status === 'fulfilled' && Array.isArray(res.value?.results)) {
-      combinados.push(...res.value.results);
-    }
-  }
-  return combinados
-    .filter((item) => Boolean(item?.trackName))
-    .map((item) => {
-      const anoMatch = String(item.releaseDate || '').match(/(\d{4})/);
-      const capaBruta = String(item.artworkUrl100 || '');
-      const capa = capaBruta
-        ? capaBruta.replace(/100x100bb/i, '300x300bb')
-        : 'assets/images/capa-padrao.svg';
-      const generos = Array.isArray(item.genres) ? item.genres.join(' ').toLowerCase() : '';
-      let categoria = 'Contemporâneo';
-      if (/romance/i.test(generos)) categoria = 'Romance';
-      else if (/action|adventure|thriller|mystery|sci-fi|fantasy/i.test(generos)) categoria = 'Action';
-      else if (/classic|history/i.test(generos)) categoria = 'Classics';
-      return {
-        chaveApi: `apple-${item.trackId || Math.random().toString(36).slice(2, 10)}`,
-        titulo: String(item.trackName).trim(),
-        autor: String(item.artistName || 'Autor desconhecido').trim(),
-        anoPublicado: anoMatch ? anoMatch[1] : 'N/D',
-        capaUrl: capa,
-        categoria,
-        livroCompleto: false,
-        primeiraFrase: limparHtmlBreve(item.description).slice(0, 260) || undefined,
-      };
-    });
+function tituloLegivelLatino(texto = '') {
+  const s = String(texto || '').trim();
+  if (!s || s.length > 72) return false;
+  return !/[\u0400-\u04FF\u4E00-\u9FFF\u0600-\u06FF\u0900-\u097F]/.test(s);
 }
 
 async function obterCandidatosReaisParaIa(livrosBase = []) {
   const agora = Date.now();
   if (agora > cacheCandidatosIa.expiraEm || cacheCandidatosIa.itens.length < 12) {
     const fontes = [
-      fetch('https://openlibrary.org/trending/monthly.json?limit=18', {
-        signal: AbortSignal.timeout(7000),
+      fetch('https://openlibrary.org/search.json?q=ebook_access%3Apublic&sort=readinglog&limit=28&fields=title,author_name,ia,ebook_access', {
+        signal: AbortSignal.timeout(8000),
       })
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) =>
-          (d.works || []).map((w) => ({
-            titulo: String(w.title || '').trim(),
-            autor: String(w.author_name?.[0] || '').trim(),
-            motivoBase: 'Um dos livros mais lidos e populares recentemente.',
-          })),
-        ),
-      fetch('https://itunes.apple.com/search?term=bestseller+romance+ficcao&media=ebook&country=pt&limit=14', {
-        signal: AbortSignal.timeout(7000),
-      })
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((d) =>
-          (d.results || []).map((b) => ({
-            titulo: String(b.trackName || '').trim(),
-            autor: String(b.artistName || '').trim(),
-            motivoBase: 'Sucesso contemporâneo disponível no catálogo digital.',
-          })),
+          (d.docs || [])
+            .filter((w) => w.ebook_access === 'public' && Array.isArray(w.ia) && w.ia.length > 0 && tituloLegivelLatino(w.title))
+            .map((w) => ({
+              titulo: String(w.title || '').trim(),
+              autor: String(w.author_name?.[0] || '').trim(),
+              motivoBase: 'Livro completo em acesso público pronto para descarregar e ler na Livrify.',
+            })),
         ),
       fetch('https://gutendex.com/books?page=1', {
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(8000),
       })
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) =>
-          (d.results || []).slice(0, 10).map((b) => ({
-            titulo: String(b.title || '').trim(),
-            autor: String(b.authors?.[0]?.name || '').trim(),
-            motivoBase: 'Obra clássica disponível na íntegra para leitura offline.',
-          })),
+          (d.results || [])
+            .filter((b) => tituloLegivelLatino(b.title))
+            .slice(0, 14)
+            .map((b) => ({
+              titulo: String(b.title || '').trim(),
+              autor: String(b.authors?.[0]?.name || '').trim(),
+              motivoBase: 'Obra integral em domínio público pronta para ler e ouvir.',
+            })),
+        ),
+      fetch('https://gutendex.com/books?languages=pt', {
+        signal: AbortSignal.timeout(8000),
+      })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) =>
+          (d.results || [])
+            .filter((b) => tituloLegivelLatino(b.title))
+            .slice(0, 10)
+            .map((b) => ({
+              titulo: String(b.title || '').trim(),
+              autor: String(b.authors?.[0]?.name || '').trim(),
+              motivoBase: 'Clássico integral em língua portuguesa disponível gratuitamente.',
+            })),
         ),
     ];
 
@@ -604,7 +564,7 @@ async function obterCandidatosReaisParaIa(livrosBase = []) {
     for (const r of res) {
       if (r.status !== 'fulfilled') continue;
       for (const item of r.value) {
-        if (!item.titulo || !item.autor || item.titulo.length > 75) continue;
+        if (!item.titulo || !item.autor) continue;
         const chave = normalizarTextoPesquisa(item.titulo);
         if (!mapa.has(chave)) mapa.set(chave, item);
       }
@@ -632,31 +592,36 @@ async function verificarLivroExisteOnline(titulo, autor = '') {
   const noPool = cacheCandidatosIa.itens.find((c) => normalizarTextoPesquisa(c.titulo) === tituloNorm);
   if (noPool) return noPool;
 
-  const q = encodeURIComponent(`${titulo} ${autor}`.trim());
+  const q = encodeURIComponent(`${titulo} ebook_access:public`.trim());
   const checks = await Promise.allSettled([
-    fetch(`https://openlibrary.org/search.json?q=${q}&limit=5&fields=title,author_name`, {
+    fetch(`https://openlibrary.org/search.json?q=${q}&limit=5&fields=title,author_name,ebook_access,ia`, {
       signal: AbortSignal.timeout(4500),
     })
       .then((r) => (r.ok ? r.json() : {}))
       .then((d) =>
         (d.docs || []).find((doc) => {
+          if (doc.ebook_access !== 'public' || !Array.isArray(doc.ia) || doc.ia.length === 0) return false;
           const t = normalizarTextoPesquisa(doc.title);
           return t === tituloNorm || (t.includes(tituloNorm) && tituloNorm.length >= 5);
         }),
       ),
-    pesquisarAppleBooks(titulo, 4).then((lista) =>
-      lista.find((b) => {
-        const t = normalizarTextoPesquisa(b.titulo);
-        return t === tituloNorm || (t.includes(tituloNorm) && tituloNorm.length >= 5);
-      }),
-    ),
+    fetch(`https://gutendex.com/books?search=${encodeURIComponent(titulo)}`, {
+      signal: AbortSignal.timeout(4500),
+    })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) =>
+        (d.results || []).find((b) => {
+          const t = normalizarTextoPesquisa(b.title);
+          return t === tituloNorm || (t.includes(tituloNorm) && tituloNorm.length >= 5);
+        }),
+      ),
   ]);
 
   for (const c of checks) {
     if (c.status === 'fulfilled' && c.value) {
       return {
-        titulo: c.value.title || c.value.titulo || titulo,
-        autor: c.value.author_name?.[0] || c.value.autor || autor,
+        titulo: c.value.title || titulo,
+        autor: c.value.author_name?.[0] || c.value.authors?.[0]?.name || autor,
       };
     }
   }
@@ -2272,17 +2237,6 @@ const servidor = http.createServer(async (req, res) => {
       cabecalhosCors(res);
       res.writeHead(200);
       res.end(dados);
-      return;
-    }
-
-    if (rota === '/apple-books' && req.method === 'GET') {
-      const q = (urlPedido.searchParams.get('q') || '').trim();
-      if (!q) {
-        responderJson(res, 200, { results: [] });
-        return;
-      }
-      const resultados = await pesquisarAppleBooks(q, 10);
-      responderJson(res, 200, { results: resultados });
       return;
     }
 

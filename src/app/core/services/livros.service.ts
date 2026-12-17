@@ -967,9 +967,6 @@ export class LivrosService {
       this.pesquisarCatalogoOpenLibrary(query, modo),
       this.pesquisarGitHubLivros(query),
     ];
-    if (modo !== 'completos') {
-      tarefas.push(this.pesquisarAppleBooks(query));
-    }
     if (modo !== 'contemporaneos') {
       tarefas.push(this.pesquisarGutendex(query));
     }
@@ -1244,62 +1241,6 @@ export class LivrosService {
     const idsExistentes = new Set(atualizados.map((l) => l.id));
     const novos = CATALOGO_INICIAL.filter((l) => !idsExistentes.has(l.id));
     return [...atualizados, ...novos];
-  }
-
-  private async pesquisarAppleBooks(query: string): Promise<ResultadoApiLivro[]> {
-    const endpoints = this.obterEndpointsProxy(`/apple-books?q=${encodeURIComponent(query)}`);
-    for (const url of endpoints) {
-      try {
-        const res = await fetchComTimeout(url, {}, 9000);
-        if (res.ok) {
-          const dados = (await res.json()) as { results?: ResultadoApiLivro[] };
-          if (Array.isArray(dados?.results)) {
-            return dados.results;
-          }
-        }
-      } catch {
-        // tenta próximo endpoint
-      }
-    }
-
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const direto = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=ebook&country=pt&limit=8`;
-        const res = await CapacitorHttp.get({ url: direto, connectTimeout: 8000, readTimeout: 9000 });
-        if (res.status >= 200 && res.status < 300) {
-          const raw = (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as {
-            results?: Array<{
-              trackId?: number;
-              trackName?: string;
-              artistName?: string;
-              releaseDate?: string;
-              artworkUrl100?: string;
-              genres?: string[];
-            }>;
-          };
-          return (raw.results ?? [])
-            .filter((item) => Boolean(item.trackName))
-            .map((item) => {
-              const ano = String(item.releaseDate ?? '').match(/(\d{4})/)?.[1] ?? 'N/D';
-              return {
-                chaveApi: `apple-${item.trackId ?? gerarIdSeguro()}`,
-                titulo: item.trackName ?? 'Sem título',
-                autor: item.artistName ?? 'Autor desconhecido',
-                anoPublicado: ano,
-                capaUrl: item.artworkUrl100
-                  ? item.artworkUrl100.replace(/100x100bb/i, '300x300bb')
-                  : 'assets/images/capa-padrao.svg',
-                categoria: this.mapearCategoria(item.genres),
-                livroCompleto: false,
-              };
-            });
-        }
-      } catch {
-        // ignora falha de fallback direto
-      }
-    }
-
-    return [];
   }
 
   private async pesquisarGitHubLivros(query: string): Promise<ResultadoApiLivro[]> {
