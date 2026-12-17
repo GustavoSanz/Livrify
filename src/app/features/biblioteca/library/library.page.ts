@@ -342,6 +342,9 @@ export class LibraryPage {
   }
 
   async procurarRecomendado(titulo: string): Promise<void> {
+    if (this.modoPesquisaOnline() === 'completos') {
+      this.modoPesquisaOnline.set('todos');
+    }
     this.pesquisa.set(titulo);
     await this.pesquisarNaApi();
   }

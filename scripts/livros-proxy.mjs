@@ -501,14 +501,239 @@ function linhaParaNota(row) {
   };
 }
 
-function montarPromptRecomendacoes(livrosBase) {
+const cacheCandidatosIa = {
+  expiraEm: 0,
+  itens: [],
+};
+
+function limparHtmlBreve(html = '') {
+  return String(html)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function pesquisarAppleBooks(query, limit = 10) {
+  const termo = String(query || '').trim();
+  if (!termo) return [];
+  const urls = [
+    `https://itunes.apple.com/search?term=${encodeURIComponent(termo)}&media=ebook&country=pt&limit=${limit}`,
+    `https://itunes.apple.com/search?term=${encodeURIComponent(termo)}&media=ebook&country=us&limit=${limit}`,
+  ];
+  const respostas = await Promise.allSettled(
+    urls.map((u) =>
+      fetch(u, {
+        headers: { 'User-Agent': 'Livrify/1.4 (Android; Ionic)', Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      }).then((r) => (r.ok ? r.json() : { results: [] })),
+    ),
+  );
+  const combinados = [];
+  for (const res of respostas) {
+    if (res.status === 'fulfilled' && Array.isArray(res.value?.results)) {
+      combinados.push(...res.value.results);
+    }
+  }
+  return combinados
+    .filter((item) => Boolean(item?.trackName))
+    .map((item) => {
+      const anoMatch = String(item.releaseDate || '').match(/(\d{4})/);
+      const capaBruta = String(item.artworkUrl100 || '');
+      const capa = capaBruta
+        ? capaBruta.replace(/100x100bb/i, '300x300bb')
+        : 'assets/images/capa-padrao.svg';
+      const generos = Array.isArray(item.genres) ? item.genres.join(' ').toLowerCase() : '';
+      let categoria = 'Contemporâneo';
+      if (/romance/i.test(generos)) categoria = 'Romance';
+      else if (/action|adventure|thriller|mystery|sci-fi|fantasy/i.test(generos)) categoria = 'Action';
+      else if (/classic|history/i.test(generos)) categoria = 'Classics';
+      return {
+        chaveApi: `apple-${item.trackId || Math.random().toString(36).slice(2, 10)}`,
+        titulo: String(item.trackName).trim(),
+        autor: String(item.artistName || 'Autor desconhecido').trim(),
+        anoPublicado: anoMatch ? anoMatch[1] : 'N/D',
+        capaUrl: capa,
+        categoria,
+        livroCompleto: false,
+        primeiraFrase: limparHtmlBreve(item.description).slice(0, 260) || undefined,
+      };
+    });
+}
+
+async function obterCandidatosReaisParaIa(livrosBase = []) {
+  const agora = Date.now();
+  if (agora > cacheCandidatosIa.expiraEm || cacheCandidatosIa.itens.length < 12) {
+    const fontes = [
+      fetch('https://openlibrary.org/trending/monthly.json?limit=18', {
+        signal: AbortSignal.timeout(7000),
+      })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) =>
+          (d.works || []).map((w) => ({
+            titulo: String(w.title || '').trim(),
+            autor: String(w.author_name?.[0] || '').trim(),
+            motivoBase: 'Um dos livros mais lidos e populares recentemente.',
+          })),
+        ),
+      fetch('https://itunes.apple.com/search?term=bestseller+romance+ficcao&media=ebook&country=pt&limit=14', {
+        signal: AbortSignal.timeout(7000),
+      })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) =>
+          (d.results || []).map((b) => ({
+            titulo: String(b.trackName || '').trim(),
+            autor: String(b.artistName || '').trim(),
+            motivoBase: 'Sucesso contemporâneo disponível no catálogo digital.',
+          })),
+        ),
+      fetch('https://gutendex.com/books?page=1', {
+        signal: AbortSignal.timeout(7000),
+      })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((d) =>
+          (d.results || []).slice(0, 10).map((b) => ({
+            titulo: String(b.title || '').trim(),
+            autor: String(b.authors?.[0]?.name || '').trim(),
+            motivoBase: 'Obra clássica disponível na íntegra para leitura offline.',
+          })),
+        ),
+    ];
+
+    const res = await Promise.allSettled(fontes);
+    const mapa = new Map();
+    for (const r of res) {
+      if (r.status !== 'fulfilled') continue;
+      for (const item of r.value) {
+        if (!item.titulo || !item.autor || item.titulo.length > 75) continue;
+        const chave = normalizarTextoPesquisa(item.titulo);
+        if (!mapa.has(chave)) mapa.set(chave, item);
+      }
+    }
+    if (mapa.size > 0) {
+      cacheCandidatosIa.itens = [...mapa.values()];
+      cacheCandidatosIa.expiraEm = agora + 30 * 60 * 1000;
+    }
+  }
+
+  const excluir = new Set((livrosBase || []).map((t) => normalizarTextoPesquisa(t)));
+  const filtrados = cacheCandidatosIa.itens.filter((c) => !excluir.has(normalizarTextoPesquisa(c.titulo)));
+  const baralhados = [...filtrados];
+  for (let i = baralhados.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [baralhados[i], baralhados[j]] = [baralhados[j], baralhados[i]];
+  }
+  return baralhados.slice(0, 16);
+}
+
+async function verificarLivroExisteOnline(titulo, autor = '') {
+  const tituloNorm = normalizarTextoPesquisa(titulo);
+  if (!tituloNorm || tituloNorm.length < 2) return null;
+
+  const noPool = cacheCandidatosIa.itens.find((c) => normalizarTextoPesquisa(c.titulo) === tituloNorm);
+  if (noPool) return noPool;
+
+  const q = encodeURIComponent(`${titulo} ${autor}`.trim());
+  const checks = await Promise.allSettled([
+    fetch(`https://openlibrary.org/search.json?q=${q}&limit=5&fields=title,author_name`, {
+      signal: AbortSignal.timeout(4500),
+    })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) =>
+        (d.docs || []).find((doc) => {
+          const t = normalizarTextoPesquisa(doc.title);
+          return t === tituloNorm || (t.includes(tituloNorm) && tituloNorm.length >= 5);
+        }),
+      ),
+    pesquisarAppleBooks(titulo, 4).then((lista) =>
+      lista.find((b) => {
+        const t = normalizarTextoPesquisa(b.titulo);
+        return t === tituloNorm || (t.includes(tituloNorm) && tituloNorm.length >= 5);
+      }),
+    ),
+  ]);
+
+  for (const c of checks) {
+    if (c.status === 'fulfilled' && c.value) {
+      return {
+        titulo: c.value.title || c.value.titulo || titulo,
+        autor: c.value.author_name?.[0] || c.value.autor || autor,
+      };
+    }
+  }
+  return null;
+}
+
+async function validarECompletarRecomendacoes(listaBruta, livrosBase, candidatos) {
+  const excluir = new Set((livrosBase || []).map((t) => normalizarTextoPesquisa(t)));
+  const escolhidos = [];
+  const usados = new Set();
+
+  const verificados = await Promise.all(
+    (listaBruta || []).slice(0, 5).map(async (rec) => {
+      const titulo = String(rec?.titulo || '').trim();
+      const autor = String(rec?.autor || '').trim();
+      const motivo = String(rec?.motivo || '').trim();
+      const norm = normalizarTextoPesquisa(titulo);
+      if (!norm || excluir.has(norm)) return null;
+
+      const candExato = candidatos.find((c) => normalizarTextoPesquisa(c.titulo) === norm);
+      if (candExato) {
+        return { titulo: candExato.titulo, autor: candExato.autor, motivo: motivo || candExato.motivoBase };
+      }
+
+      const real = await verificarLivroExisteOnline(titulo, autor);
+      if (!real) return null;
+      return {
+        titulo: real.titulo,
+        autor: real.autor || autor || 'Autor desconhecido',
+        motivo: motivo || 'Recomendação verificada no catálogo online da Livrify.',
+      };
+    }),
+  );
+
+  for (const item of verificados) {
+    if (!item) continue;
+    const chave = normalizarTextoPesquisa(item.titulo);
+    if (usados.has(chave)) continue;
+    usados.add(chave);
+    escolhidos.push(item);
+    if (escolhidos.length >= 3) break;
+  }
+
+  for (const cand of candidatos) {
+    if (escolhidos.length >= 3) break;
+    const chave = normalizarTextoPesquisa(cand.titulo);
+    if (usados.has(chave) || excluir.has(chave)) continue;
+    usados.add(chave);
+    escolhidos.push({
+      titulo: cand.titulo,
+      autor: cand.autor,
+      motivo: cand.motivoBase || 'Sugestão popular verificada disponível para leitura e pesquisa.',
+    });
+  }
+
+  return escolhidos.slice(0, 3);
+}
+
+function montarPromptRecomendacoes(livrosBase, candidatos = []) {
   const lista = Array.isArray(livrosBase) && livrosBase.length > 0
     ? livrosBase.map((t) => String(t)).join(', ')
-    : 'Let\'s Do Everything and Nothing, Home Home';
+    : "Let's Do Everything and Nothing, Home Home";
+
+  if (Array.isArray(candidatos) && candidatos.length > 0) {
+    const catalogoTexto = candidatos
+      .map((c, idx) => `${idx + 1}. "${c.titulo}" — ${c.autor}`)
+      .join('\n');
+    return (
+      `O leitor gosta destes livros: ${lista}.\n` +
+      `Escolhe exatamente 3 livros REAIS da lista abaixo (mantém exatamente o título e autor originais sem traduzir nem inventar títulos novos) e escreve um motivo curto em português na propriedade "recomendacoes":\n` +
+      catalogoTexto
+    );
+  }
 
   return (
     `O leitor gosta destes livros: ${lista}. ` +
-    'Recomenda exatamente 3 livros REAIS E CONHECIDOS diferentes destes (prioriza livros contemporâneos, young adult, romance, fantasia ou ficção moderna cativante; nunca inventes títulos nem troques autores). ' +
+    'Recomenda exatamente 3 livros REAIS E CONHECIDOS diferentes destes usando o título exato (sem inventar nem traduzir títulos). ' +
     'Escreve o motivo em português curto e cativante. Responde apenas em JSON na propriedade "recomendacoes".'
   );
 }
@@ -710,10 +935,11 @@ async function assistirFraseComGemini(params, apiKey) {
 }
 
 async function recomendarComOllama(livrosBase) {
+  const candidatos = await obterCandidatosReaisParaIa(livrosBase);
   const { dados, origem } = await chamarOllamaChat({
     model: 'llama3.2:3b',
     stream: false,
-    options: { num_predict: 260 },
+    options: { num_predict: 300 },
     format: {
       type: 'object',
       properties: {
@@ -732,16 +958,18 @@ async function recomendarComOllama(livrosBase) {
       },
       required: ['recomendacoes'],
     },
-    messages: [{ role: 'user', content: montarPromptRecomendacoes(livrosBase) }],
+    messages: [{ role: 'user', content: montarPromptRecomendacoes(livrosBase, candidatos) }],
   });
   const parsed = JSON.parse(dados?.message?.content || '{}');
-  if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
+  const verificadas = await validarECompletarRecomendacoes(parsed?.recomendacoes || [], livrosBase, candidatos);
+  if (verificadas.length === 0) {
     throw new Error('Ollama sem recomendações válidas.');
   }
-  return { recomendacoes: parsed.recomendacoes.slice(0, 3), origem };
+  return { recomendacoes: verificadas, origem };
 }
 
 async function recomendarComGemini(livrosBase, apiKey) {
+  const candidatos = await obterCandidatosReaisParaIa(livrosBase);
   const resposta = await fetch(GEMINI_INTERACTIONS_URL, {
     method: 'POST',
     headers: {
@@ -751,7 +979,7 @@ async function recomendarComGemini(livrosBase, apiKey) {
     signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       model: 'gemini-4-hydrogen',
-      input: montarPromptRecomendacoes(livrosBase),
+      input: montarPromptRecomendacoes(livrosBase, candidatos),
       response_mime_type: 'application/json',
       response_format: {
         type: 'object',
@@ -787,10 +1015,11 @@ async function recomendarComGemini(livrosBase, apiKey) {
   if (Array.isArray(dados?.outputs)) blocos.push(...dados.outputs);
   const texto = blocos.filter((b) => b?.type === 'text' && b?.text).at(-1)?.text || '{}';
   const parsed = JSON.parse(texto);
-  if (!Array.isArray(parsed?.recomendacoes) || parsed.recomendacoes.length === 0) {
+  const verificadas = await validarECompletarRecomendacoes(parsed?.recomendacoes || [], livrosBase, candidatos);
+  if (verificadas.length === 0) {
     throw new Error('Gemini sem recomendações válidas.');
   }
-  return parsed.recomendacoes.slice(0, 3);
+  return verificadas;
 }
 
 function limparTextoLivro(bruto) {
@@ -2043,6 +2272,17 @@ const servidor = http.createServer(async (req, res) => {
       cabecalhosCors(res);
       res.writeHead(200);
       res.end(dados);
+      return;
+    }
+
+    if (rota === '/apple-books' && req.method === 'GET') {
+      const q = (urlPedido.searchParams.get('q') || '').trim();
+      if (!q) {
+        responderJson(res, 200, { results: [] });
+        return;
+      }
+      const resultados = await pesquisarAppleBooks(q, 10);
+      responderJson(res, 200, { results: resultados });
       return;
     }
 
