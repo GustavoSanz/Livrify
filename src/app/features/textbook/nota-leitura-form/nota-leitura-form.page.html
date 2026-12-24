@@ -27,6 +27,40 @@
         }
       </div>
 
+      <div class="campo" style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+        <span style="font-weight: 600; font-size: 0.9rem;">Modo da nota</span>
+        <div class="note-mode-pill" role="tablist" aria-label="Alternar entre escrever e desenhar">
+          <button
+            type="button"
+            role="tab"
+            [class.ativa]="modoNota() === 'type'"
+            [attr.aria-selected]="modoNota() === 'type'"
+            (click)="modoNota.set('type')"
+          >
+            Type
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [class.ativa]="modoNota() === 'draw'"
+            [attr.aria-selected]="modoNota() === 'draw'"
+            (click)="modoNota.set('draw')"
+          >
+            Draw
+          </button>
+        </div>
+      </div>
+
+      <div class="campo" [hidden]="modoNota() !== 'draw'">
+        <app-pad-desenho
+          [desenhoInicial]="desenhoDataUrl()"
+          [corAtiva]="corCaneta()"
+          [compact]="true"
+          (corChange)="corCaneta.set($event)"
+          (desenhoChange)="desenhoDataUrl.set($event)"
+        ></app-pad-desenho>
+      </div>
+
       <div class="campo">
         <ion-select label="Tipo" labelPlacement="stacked" fill="outline" formControlName="tipo">
           <ion-select-option value="destaque">Destaque (Citação)</ion-select-option>

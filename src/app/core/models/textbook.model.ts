@@ -9,6 +9,7 @@ export interface NotaLeitura {
   livroCapa: string;
   citacao: string;
   comentario: string;
+  desenhoDataUrl?: string;
   tags: string[];
   tipo: TipoNotaLeitura;
   cor?: CorDestaqueNota;
@@ -20,6 +21,7 @@ export interface NotaLeituraDados {
   livroId: string;
   citacao: string;
   comentario: string;
+  desenhoDataUrl?: string;
   tagsTexto: string;
   tipo: TipoNotaLeitura;
   cor?: CorDestaqueNota;

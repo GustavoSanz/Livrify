@@ -140,6 +140,36 @@
   font-size: 0.9rem;
 }
 
+.badge-nota-desenho {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: 0.45rem;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  background: rgb(173 121 49 / 0.18);
+  border: 1px solid rgb(61 46 30 / 0.26);
+  color: #382e21 !important;
+  font-size: 0.7rem !important;
+  font-weight: 700;
+}
+
+.nota-desenho-caixa {
+  margin: 0 0 0.75rem;
+  padding: 0.45rem;
+  border-radius: 16px;
+  border: 1px solid rgb(158 131 94 / 0.45);
+  background: #fdf6ea;
+}
+
+.nota-desenho-img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 369 / 164;
+  object-fit: contain;
+}
+
 .tag-pilula {
   padding: 0.25rem 0.75rem;
   border-radius: 999px;

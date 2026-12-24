@@ -14,6 +14,7 @@ import {
   arrowForwardOutline,
   bookmarkOutline,
   bookOutline,
+  brushOutline,
   bulbOutline,
   chatbubbleEllipsesOutline,
   checkmarkOutline,
@@ -42,6 +43,10 @@ import {
   trashOutline,
   volumeHighOutline,
 } from 'ionicons/icons';
+import {
+  CORES_CANETA_DESENHO,
+  PadDesenhoComponent,
+} from '../../../core/components/pad-desenho/pad-desenho.component';
 import { CorDestaqueNota, NotaLeitura, TipoNotaLeitura } from '../../../core/models/textbook.model';
 import {
   AudiolivroService,
@@ -92,6 +97,7 @@ const TAGS_SUGERIDAS_NOTA = ['#favorita', '#citação', '#ideia', '#personagem',
   imports: [
     FormsModule,
     RouterLink,
+    PadDesenhoComponent,
     IonButton,
     IonContent,
     IonIcon,
@@ -151,13 +157,30 @@ export class LeitorPage {
   // Mini-janela de anotação
   readonly miniNotaAberta = signal(false);
   readonly miniNotaIdEdicao = signal<string | null>(null);
+  readonly miniNotaModo = signal<'type' | 'draw'>('type');
   readonly miniNotaCitacao = signal('');
   readonly miniNotaComentario = signal('');
+  readonly miniNotaDesenho = signal<string | undefined>(undefined);
+  readonly miniNotaCorCaneta = signal<string>(CORES_CANETA_DESENHO[0].hex);
+  readonly mostrarPaletaCorNota = signal(false);
   readonly miniNotaTags = signal('#anotação');
   readonly miniNotaTipo = signal<TipoNotaLeitura>('nota');
   readonly miniNotaCor = signal<CorDestaqueNota>('amarelo');
   readonly coresDisponiveis: CorDestaqueNota[] = ['amarelo', 'menta', 'rosa', 'ambar'];
+  protected readonly coresCaneta = CORES_CANETA_DESENHO;
   readonly tagsSugeridas = TAGS_SUGERIDAS_NOTA;
+  readonly corBotaoCirculoNota = computed(() => {
+    if (this.miniNotaModo() === 'draw') {
+      return this.miniNotaCorCaneta();
+    }
+    const mapa: Record<CorDestaqueNota, string> = {
+      amarelo: '#f9f39e',
+      menta: '#ccebce',
+      rosa: '#fbd3dc',
+      ambar: '#fce0b6',
+    };
+    return mapa[this.miniNotaCor()];
+  });
 
   readonly aConsultarIa = signal(false);
   readonly acaoIaAtual = signal<AcaoAssistenteFrase | null>(null);
@@ -258,6 +281,7 @@ export class LeitorPage {
       closeOutline,
       bookmarkOutline,
       bookOutline,
+      brushOutline,
       listOutline,
       headsetOutline,
       playBackOutline,
@@ -448,12 +472,19 @@ export class LeitorPage {
     this.mostrarToastLeitor('Trecho destacado e guardado no TextBook!');
   }
 
-  abrirMiniNota(trechoInicial?: string, corInicial: CorDestaqueNota = 'amarelo'): void {
+  abrirMiniNota(
+    trechoInicial?: string,
+    corInicial: CorDestaqueNota = 'amarelo',
+    modoInicial: 'type' | 'draw' = 'type',
+  ): void {
     const trecho = (trechoInicial ?? this.textoSelecionado()).trim();
     this.miniNotaIdEdicao.set(null);
+    this.miniNotaModo.set(modoInicial);
     this.miniNotaCitacao.set(trecho);
     this.miniNotaComentario.set('');
-    this.miniNotaTags.set('#anotação');
+    this.miniNotaDesenho.set(undefined);
+    this.mostrarPaletaCorNota.set(false);
+    this.miniNotaTags.set(modoInicial === 'draw' ? '#desenho' : '#anotação');
     this.miniNotaTipo.set('nota');
     this.miniNotaCor.set(corInicial);
     this.abrirDialogMiniNota();
@@ -462,12 +493,29 @@ export class LeitorPage {
   abrirNotaExistente(nota: NotaLeitura, evento?: Event): void {
     evento?.stopPropagation();
     this.miniNotaIdEdicao.set(nota.id);
+    this.miniNotaModo.set(nota.desenhoDataUrl && !nota.comentario.trim() ? 'draw' : 'type');
     this.miniNotaCitacao.set(nota.citacao);
     this.miniNotaComentario.set(nota.comentario);
+    this.miniNotaDesenho.set(nota.desenhoDataUrl);
+    this.mostrarPaletaCorNota.set(false);
     this.miniNotaTags.set(nota.tags.join(', '));
     this.miniNotaTipo.set(nota.tipo);
     this.miniNotaCor.set(nota.cor ?? (nota.tipo === 'destaque' ? 'amarelo' : 'ambar'));
     this.abrirDialogMiniNota();
+  }
+
+  alternarModoNota(modo: 'type' | 'draw'): void {
+    this.miniNotaModo.set(modo);
+    this.mostrarPaletaCorNota.set(false);
+  }
+
+  selecionarCorSwatchesSheet(hexOuCor: string): void {
+    if (this.miniNotaModo() === 'draw') {
+      this.miniNotaCorCaneta.set(hexOuCor);
+    } else {
+      this.miniNotaCor.set(hexOuCor as CorDestaqueNota);
+    }
+    this.mostrarPaletaCorNota.set(false);
   }
 
   alternarTagSugerida(tag: string): void {
@@ -489,15 +537,28 @@ export class LeitorPage {
 
   async guardarMiniNota(): Promise<void> {
     const item = this.livro();
-    const citacao = this.miniNotaCitacao().trim();
-    if (!item || citacao.length < 2) return;
+    const desenho = this.miniNotaDesenho();
+    let citacao = this.miniNotaCitacao().trim();
+    if (!item || (citacao.length < 2 && !desenho)) return;
+
+    if (citacao.length < 2 && desenho) {
+      const cap = this.capituloAtual();
+      citacao = cap ? `Desenho livre · Chapter ${cap.numero}` : `Desenho livre · ${item.titulo}`;
+    }
+
+    const tagsBrutas = this.miniNotaTags().trim();
+    const tagsTexto =
+      desenho && (!tagsBrutas || tagsBrutas === '#anotação')
+        ? '#desenho, #anotação'
+        : tagsBrutas || '#anotação';
 
     const dados = {
       livroId: item.id,
       citacao,
       comentario: this.miniNotaComentario().trim(),
-      tagsTexto: this.miniNotaTags().trim() || '#anotação',
-      tipo: this.miniNotaTipo(),
+      desenhoDataUrl: desenho,
+      tagsTexto,
+      tipo: desenho ? ('nota' as TipoNotaLeitura) : this.miniNotaTipo(),
       cor: this.miniNotaCor(),
     };
 

@@ -59,8 +59,11 @@ CREATE TABLE IF NOT EXISTS public.notas_textbook (
   livro_capa text NOT NULL DEFAULT 'assets/shapes.svg',
   citacao text NOT NULL,
   comentario text NOT NULL DEFAULT '',
+  desenho_data_url text,
   tags text[] NOT NULL DEFAULT '{}',
   tipo text NOT NULL CHECK (tipo IN ('destaque', 'nota')),
+  cor text,
+  dados_cifrados boolean NOT NULL DEFAULT false,
   criada_em timestamptz NOT NULL DEFAULT now(),
   atualizada_em timestamptz NOT NULL DEFAULT now()
 );

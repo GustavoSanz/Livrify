@@ -1,0 +1,117 @@
+<div class="pad-desenho-envoltorio" [class.compact]="compact()" (keydown)="aoPressionarTecla($event)">
+  <div class="pad-canvas-frame">
+    @if (!temDesenho()) {
+      <span class="pad-placeholder" aria-hidden="true">
+        Desenha aqui com o dedo ou rato…
+      </span>
+    }
+    <canvas
+      #telaDesenho
+      class="pad-canvas"
+      [width]="larguraCanvas"
+      [height]="alturaCanvas"
+      aria-label="Área de desenho livre da anotação"
+      (pointerdown)="iniciarTrazado($event)"
+      (pointermove)="moverTrazado($event)"
+      (pointerup)="terminarTrazado($event)"
+      (pointercancel)="terminarTrazado($event)"
+    ></canvas>
+  </div>
+
+  <div class="pad-toolbar" role="toolbar" aria-label="Ferramentas de desenho">
+    <div class="pad-toolbar-linha">
+      <div class="pad-grupo" role="group" aria-label="Cores da caneta">
+        @for (cor of coresCaneta; track cor.hex) {
+          <button
+            type="button"
+            class="pad-cor-btn"
+            [style.--pad-cor]="cor.hex"
+            [attr.aria-pressed]="ferramenta() === 'caneta' && corAtiva() === cor.hex ? 'true' : 'false'"
+            [attr.aria-label]="'Caneta ' + cor.nome"
+            [title]="cor.nome"
+            (click)="selecionarCor(cor.hex)"
+          >
+            @if (ferramenta() === 'caneta' && corAtiva() === cor.hex) {
+              <span class="pad-cor-anel" aria-hidden="true"></span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="pad-grupo" role="group" aria-label="Histórico do desenho">
+        <button
+          type="button"
+          class="pad-btn"
+          [attr.aria-disabled]="!podeDesfazer() ? 'true' : 'false'"
+          aria-label="Desfazer último traço"
+          title="Desfazer"
+          (click)="desfazer()"
+        >
+          <ion-icon name="arrow-undo-outline" aria-hidden="true"></ion-icon>
+        </button>
+
+        <button
+          type="button"
+          class="pad-btn pad-btn-perigo"
+          [attr.aria-disabled]="!temDesenho() ? 'true' : 'false'"
+          aria-label="Limpar todo o desenho"
+          title="Limpar desenho"
+          (click)="limpar()"
+        >
+          <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="pad-toolbar-linha">
+      <div class="pad-grupo" role="group" aria-label="Ferramenta">
+        <button
+          type="button"
+          class="pad-btn pad-btn-chip"
+          [attr.aria-pressed]="ferramenta() === 'caneta' ? 'true' : 'false'"
+          aria-label="Modo caneta"
+          title="Caneta"
+          (click)="ferramenta.set('caneta')"
+        >
+          <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
+          <span>Caneta</span>
+        </button>
+
+        <button
+          type="button"
+          class="pad-btn pad-btn-chip"
+          [attr.aria-pressed]="ferramenta() === 'borracha' ? 'true' : 'false'"
+          aria-label="Modo borracha"
+          title="Borracha"
+          (click)="ferramenta.set('borracha')"
+        >
+          <ion-icon name="backspace-outline" aria-hidden="true"></ion-icon>
+          <span>Borracha</span>
+        </button>
+      </div>
+
+      <div class="pad-grupo" role="group" aria-label="Espessura do traço">
+        @for (esp of espessuras; track esp.id) {
+          <button
+            type="button"
+            class="pad-btn pad-espessura-btn"
+            [attr.aria-pressed]="espessuraPx() === esp.px ? 'true' : 'false'"
+            [attr.aria-label]="esp.rotulo"
+            [title]="esp.rotulo"
+            (click)="espessuraPx.set(esp.px)"
+          >
+            <span
+              class="pad-ponto-espessura"
+              [class.fino]="esp.id === 'fina'"
+              [class.medio]="esp.id === 'media'"
+              [class.largo]="esp.id === 'larga'"
+              aria-hidden="true"
+            ></span>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <p class="pad-sr-status" role="status" aria-live="polite">{{ estadoAcessivel() }}</p>
+</div>

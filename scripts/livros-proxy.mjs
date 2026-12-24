@@ -448,13 +448,14 @@ function linhaParaLivro(row) {
 }
 
 async function upsertNota(db, userId, nota) {
+  const desenho = nota.desenhoDataUrl ? String(nota.desenhoDataUrl).trim() : '';
   await db.query(
     `INSERT INTO public.notas_textbook (
       id, user_id, livro_id, livro_titulo, livro_autor, livro_capa,
-      citacao, comentario, tags, tipo, cor, dados_cifrados, criada_em, atualizada_em
+      citacao, comentario, desenho_data_url, tags, tipo, cor, dados_cifrados, criada_em, atualizada_em
     ) VALUES (
       $1::uuid, $2::uuid, $3, $4, $5, $6,
-      $7, $8, $9::text[], $10, $11, true, $12::timestamptz, $13::timestamptz
+      $7, $8, $9, $10::text[], $11, $12, true, $13::timestamptz, $14::timestamptz
     )
     ON CONFLICT (id) DO UPDATE SET
       livro_id = EXCLUDED.livro_id,
@@ -463,6 +464,7 @@ async function upsertNota(db, userId, nota) {
       livro_capa = EXCLUDED.livro_capa,
       citacao = EXCLUDED.citacao,
       comentario = EXCLUDED.comentario,
+      desenho_data_url = EXCLUDED.desenho_data_url,
       tags = EXCLUDED.tags,
       tipo = EXCLUDED.tipo,
       cor = EXCLUDED.cor,
@@ -478,6 +480,7 @@ async function upsertNota(db, userId, nota) {
       String(nota.livroCapa || 'assets/shapes.svg'),
       cifrarTextoSensivel(String(nota.citacao || '')),
       cifrarTextoSensivel(String(nota.comentario || '')),
+      desenho ? cifrarTextoSensivel(desenho) : null,
       Array.isArray(nota.tags) ? nota.tags.map(String) : [],
       nota.tipo === 'nota' ? 'nota' : 'destaque',
       nota.cor ? String(nota.cor) : 'amarelo',
@@ -488,6 +491,7 @@ async function upsertNota(db, userId, nota) {
 }
 
 function linhaParaNota(row) {
+  const desenhoDataUrl = row.desenho_data_url ? decifrarTextoSensivel(row.desenho_data_url) : '';
   return {
     id: row.id,
     livroId: row.livro_id,
@@ -496,6 +500,7 @@ function linhaParaNota(row) {
     livroCapa: row.livro_capa,
     citacao: decifrarTextoSensivel(row.citacao),
     comentario: decifrarTextoSensivel(row.comentario),
+    ...(desenhoDataUrl ? { desenhoDataUrl } : {}),
     tags: Array.isArray(row.tags) ? row.tags : [],
     tipo: row.tipo,
     ...(row.cor ? { cor: row.cor } : {}),
@@ -2736,6 +2741,7 @@ async function garantirMigracoesPostgres() {
 
       ALTER TABLE IF EXISTS public.notas_textbook
         ADD COLUMN IF NOT EXISTS cor text,
+        ADD COLUMN IF NOT EXISTS desenho_data_url text,
         ADD COLUMN IF NOT EXISTS dados_cifrados boolean NOT NULL DEFAULT false;
 
       CREATE TABLE IF NOT EXISTS public.app_versoes (

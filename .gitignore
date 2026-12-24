@@ -74,3 +74,6 @@ Thumbs.db
 .env.*
 !.env.example
 releases/*.apk
+*.jks
+*.keystore
+keystore.properties

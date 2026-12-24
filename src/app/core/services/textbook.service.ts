@@ -92,6 +92,7 @@ export class TextbookService {
   async criar(dados: NotaLeituraDados, livro: Livro): Promise<NotaLeitura> {
     await this.carregar();
     const agora = new Date().toISOString();
+    const desenhoLimpo = dados.desenhoDataUrl?.trim() || undefined;
     const nova: NotaLeitura = {
       id: gerarIdSeguro(),
       livroId: livro.id,
@@ -100,6 +101,7 @@ export class TextbookService {
       livroCapa: livro.capaUrl,
       citacao: dados.citacao.trim(),
       comentario: dados.comentario.trim(),
+      ...(desenhoLimpo ? { desenhoDataUrl: desenhoLimpo } : {}),
       tags: this.normalizarTags(dados.tagsTexto),
       tipo: dados.tipo,
       cor: dados.cor ?? (dados.tipo === 'destaque' ? 'amarelo' : 'ambar'),
@@ -148,14 +150,20 @@ export class TextbookService {
 
     const atualizadas = this.notasSignal().map((item) => {
       if (item.id !== id) return item;
+      const temCampoDesenho = Object.prototype.hasOwnProperty.call(dados, 'desenhoDataUrl');
+      const desenhoLimpo = temCampoDesenho
+        ? dados.desenhoDataUrl?.trim() || undefined
+        : item.desenhoDataUrl;
+      const { desenhoDataUrl: _desenhoAnterior, ...semDesenho } = item;
       notaAtualizada = {
-        ...item,
+        ...semDesenho,
         livroId: livro.id,
         livroTitulo: livro.titulo,
         livroAutor: livro.autor,
         livroCapa: livro.capaUrl,
         citacao: dados.citacao.trim(),
         comentario: dados.comentario.trim(),
+        ...(desenhoLimpo ? { desenhoDataUrl: desenhoLimpo } : {}),
         tags: this.normalizarTags(dados.tagsTexto),
         tipo: dados.tipo,
         cor: dados.cor ?? item.cor ?? 'amarelo',

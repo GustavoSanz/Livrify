@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -15,6 +15,10 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
+import {
+  CORES_CANETA_DESENHO,
+  PadDesenhoComponent,
+} from '../../../core/components/pad-desenho/pad-desenho.component';
 import { TipoNotaLeitura } from '../../../core/models/textbook.model';
 import { FeedbackService } from '../../../core/services/feedback.service';
 import { LivrosService } from '../../../core/services/livros.service';
@@ -27,6 +31,7 @@ import { mensagemErro } from '../../../core/utils/mensagens-validacao';
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    PadDesenhoComponent,
     IonBackButton,
     IonButton,
     IonButtons,
@@ -52,6 +57,9 @@ export class NotaLeituraFormPage {
   readonly livroId = input<string>();
   readonly emEdicao = computed(() => Boolean(this.id()));
   readonly livros = this.livrosService.livros;
+  readonly modoNota = signal<'type' | 'draw'>('type');
+  readonly desenhoDataUrl = signal<string | undefined>(undefined);
+  readonly corCaneta = signal<string>(CORES_CANETA_DESENHO[0].hex);
 
   readonly formulario = this.fb.nonNullable.group({
     livroId: ['', [Validators.required]],
@@ -69,6 +77,8 @@ export class NotaLeituraFormPage {
     if (notaId) {
       const existente = this.textbookService.obterPorId(notaId);
       if (existente) {
+        this.desenhoDataUrl.set(existente.desenhoDataUrl);
+        this.modoNota.set(existente.desenhoDataUrl ? 'draw' : 'type');
         this.formulario.setValue({
           livroId: existente.livroId,
           tipo: existente.tipo,
@@ -78,6 +88,9 @@ export class NotaLeituraFormPage {
         });
         return;
       }
+    } else {
+      this.desenhoDataUrl.set(undefined);
+      this.modoNota.set('type');
     }
 
     const livroPreSelecionado = this.livroId() || this.livros()[0]?.id || '';
@@ -97,6 +110,14 @@ export class NotaLeituraFormPage {
   }
 
   async guardar(): Promise<void> {
+    const desenho = this.desenhoDataUrl();
+    if (desenho && this.formulario.controls.citacao.value.trim().length < 5) {
+      const livroPrev = this.livrosService.obterPorId(this.formulario.controls.livroId.value);
+      this.formulario.patchValue({
+        citacao: livroPrev ? `Desenho livre · ${livroPrev.titulo}` : 'Desenho livre no TextBook',
+      });
+    }
+
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
       return;
@@ -109,13 +130,19 @@ export class NotaLeituraFormPage {
       return;
     }
 
+    const dadosNota = {
+      ...valores,
+      tipo: desenho ? ('nota' as TipoNotaLeitura) : valores.tipo,
+      desenhoDataUrl: desenho,
+    };
+
     try {
       const notaId = this.id();
       if (notaId) {
-        await this.textbookService.atualizar(notaId, valores, livro);
+        await this.textbookService.atualizar(notaId, dadosNota, livro);
         await this.feedback.sucesso('Anotação atualizada!');
       } else {
-        await this.textbookService.criar(valores, livro);
+        await this.textbookService.criar(dadosNota, livro);
         await this.feedback.sucesso('Anotação guardada no TextBook!');
       }
       await this.router.navigateByUrl('/tabs/textbook', { replaceUrl: true });

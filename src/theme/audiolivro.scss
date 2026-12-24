@@ -805,6 +805,17 @@
   border-bottom: 2px solid rgb(158 131 94 / 0.55);
   transition: filter 0.18s ease;
 
+  &.tem-desenho {
+    border-bottom-style: dashed;
+  }
+
+  .icone-trecho-desenho {
+    font-size: 0.8em;
+    vertical-align: -1px;
+    margin-inline-start: 0.2rem;
+    opacity: 0.78;
+  }
+
   &:active {
     filter: brightness(0.95);
   }
@@ -868,33 +879,196 @@
   }
 }
 
-/* Native <dialog> mini-janela de anotação (Modern Web Guidance) */
+/* Folha inferior Note (Type | Draw) baseada no Figma (91:244) */
 dialog.mini-nota-dialog {
-  margin: auto;
-  border: 1px solid rgb(163 135 99 / 0.45);
-  border-radius: 26px;
-  padding: 1.1rem 1.15rem;
-  inline-size: min(92vw, 26.5rem);
-  max-block-size: 84dvh;
+  margin: auto auto 0;
+  border: 0;
+  border-radius: 38px 38px 0 0;
+  padding: 0.65rem 1.25rem max(1.35rem, calc(var(--livrify-fundo-seguro) + 0.9rem));
+  inline-size: min(100vw, 30rem);
+  max-inline-size: 30rem;
+  max-block-size: 82dvh;
   overflow-y: auto;
-  background: #fdf7ee;
+  background: #eee3d6;
   color: #231d15;
-  box-shadow: 0 22px 48px rgb(0 0 0 / 0.32);
+  box-shadow: 0 -2px 24px rgb(0 0 0 / 0.34);
 
   &:modal {
     overscroll-behavior: contain;
   }
 
   &[open] {
-    animation: livrifySubirPainel 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: livrifySubirSheet 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   &::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgb(20 14 8 / 0.46);
-    backdrop-filter: blur(3px);
+    background: rgb(20 14 8 / 0.26);
   }
+}
+
+.note-sheet-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-block-end: 0.75rem;
+}
+
+.note-sheet-titulo {
+  margin: 0;
+  font-family: 'Galada', cursive;
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: #1e1810;
+}
+
+.note-sheet-controlos {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.note-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  block-size: 35px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid #3d2e1e;
+  background: rgb(173 121 49 / 0.15);
+
+  button {
+    position: relative;
+    border: 0;
+    background: transparent;
+    color: #231d15;
+    font-family: 'Galada', cursive;
+    font-size: 0.96rem;
+    line-height: 1;
+    padding: 0.35rem 0.78rem;
+    min-block-size: 29px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+
+    &.ativa,
+    &[aria-selected='true'] {
+      background: #3d2e1e;
+      color: #fff8ee;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset-inline: 28%;
+        inset-block-end: 3px;
+        border-block-end: 2px solid currentColor;
+        opacity: 0.75;
+      }
+    }
+  }
+}
+
+.note-swatch-circle {
+  position: relative;
+  inline-size: 36px;
+  block-size: 35px;
+  border-radius: 50%;
+  border: 1px solid #3d2e1e;
+  background: rgb(173 121 49 / 0.15);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: transform 0.15s ease;
+
+  &::after {
+    content: '';
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: 50%;
+    background: var(--swatch-cor, #1d63ff);
+    border: 1.5px solid rgb(255 248 238 / 0.9);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+}
+
+.note-paleta-popover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  margin-block-end: 0.65rem;
+  border-radius: 18px;
+  background: rgb(255 248 238 / 0.75);
+  border: 1px solid rgb(158 131 94 / 0.4);
+}
+
+.note-paleta-dot {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.9);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.22);
+
+  &.ativa {
+    box-shadow: 0 0 0 2.5px #3d2e1e;
+    transform: scale(1.08);
+  }
+}
+
+.note-draw-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.note-citacao-resumo {
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  border-radius: 12px;
+  background: rgb(247 255 160 / 0.55);
+  color: #241d15;
+  font-family: 'Goudy Bookletter 1911', Georgia, serif;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-type-desenho-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  margin-block-end: 0.72rem;
+  border-radius: 16px;
+  border: 1px solid rgb(158 131 94 / 0.4);
+  background: rgb(255 248 238 / 0.72);
+
+  img {
+    inline-size: 96px;
+    block-size: 44px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff8ee;
+  }
+}
+
+.mini-nota-campo-compacto {
+  margin-block-end: 0.1rem;
 }
 
 .mini-nota-cabecalho {

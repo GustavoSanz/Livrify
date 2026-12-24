@@ -12,6 +12,7 @@ import { addIcons } from 'ionicons';
 import {
   addOutline,
   bookOutline,
+  brushOutline,
   chevronForwardOutline,
   cloudOfflineOutline,
   createOutline,
@@ -133,6 +134,7 @@ export class TextbookPage {
     addIcons({
       timeOutline,
       bookOutline,
+      brushOutline,
       pencilOutline,
       createOutline,
       trashOutline,

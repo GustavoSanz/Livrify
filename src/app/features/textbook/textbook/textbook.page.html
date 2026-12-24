@@ -227,6 +227,12 @@
               <div class="nota-livro-info">
                 <h2>{{ item.livroTitulo }}</h2>
                 <span>{{ item.livroAutor }}</span>
+                @if (item.desenhoDataUrl) {
+                  <span class="badge-nota-desenho">
+                    <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
+                    Desenho
+                  </span>
+                }
               </div>
               <div class="nota-acoes">
                 <ion-button
@@ -253,6 +259,17 @@
             <blockquote class="caixa-citacao" [attr.data-cor]="item.cor || (item.tipo === 'destaque' ? 'amarelo' : 'ambar')">
               {{ item.citacao }}
             </blockquote>
+
+            @if (item.desenhoDataUrl; as desenho) {
+              <figure class="nota-desenho-caixa">
+                <img
+                  [src]="desenho"
+                  [alt]="'Desenho da anotação de ' + item.livroTitulo"
+                  class="nota-desenho-img"
+                  loading="lazy"
+                />
+              </figure>
+            }
 
             @if (item.comentario) {
               <p class="nota-comentario">{{ item.comentario }}</p>

@@ -7,8 +7,8 @@ android {
         applicationId "pt.livrify.virtualbooks.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 18
-        versionName "1.4.0"
+        versionCode 19
+        versionName "1.4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,27 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        def ksPropsFile = new File(System.getProperty('user.home'), '.binaos/keystore/keystore.properties')
+        if (ksPropsFile.exists()) {
+            def ksProps = new Properties()
+            ksPropsFile.withInputStream { ksProps.load(it) }
+            def ksFile = file(ksProps.getProperty('storeFile', ''))
+            if (ksFile.exists()) {
+                release {
+                    storeFile ksFile
+                    storePassword ksProps.getProperty('storePassword')
+                    keyAlias ksProps.getProperty('keyAlias')
+                    keyPassword ksProps.getProperty('keyPassword')
+                }
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

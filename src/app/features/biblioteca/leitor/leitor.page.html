@@ -107,10 +107,11 @@
                   @if (seg.nota; as nota) {
                     <mark
                       class="trecho-marcado"
+                      [class.tem-desenho]="!!nota.desenhoDataUrl"
                       [attr.data-cor]="seg.cor || 'amarelo'"
                       tabindex="0"
                       (click)="abrirNotaExistente(nota, $event)"
-                    >{{ seg.texto }}</mark>
+                    >{{ seg.texto }}@if (nota.desenhoDataUrl) {<ion-icon name="brush-outline" class="icone-trecho-desenho" aria-label="Inclui desenho"></ion-icon>}</mark>
                   } @else {
                     <span>{{ seg.texto }}</span>
                   }
@@ -284,6 +285,15 @@
             >
               <ion-icon name="create-outline" aria-hidden="true"></ion-icon>
               Anotar trecho
+            </button>
+
+            <button
+              type="button"
+              class="chip-acao-ia"
+              (click)="abrirMiniNota(textoSelecionado(), 'amarelo', 'draw')"
+            >
+              <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
+              Desenhar
             </button>
 
             <button
@@ -692,109 +702,214 @@
         </section>
       }
 
-      <!-- Mini-janela nativa de Anotação (<dialog> com light-dismiss) -->
+      <!-- Folha inferior Note (Type | Draw) fiel ao Figma (91:244) -->
       <dialog
         #miniNotaDialog
-        class="mini-nota-dialog"
+        class="mini-nota-dialog note-sheet-figma"
         closedby="any"
         aria-labelledby="mini-nota-titulo"
         (close)="aoFecharDialogNota()"
         (pointerdown)="aoPointerDownDialog($event)"
         (click)="aoClicarDialogBackdrop($event)"
       >
-        <div class="mini-nota-cabecalho">
-          <h1 id="mini-nota-titulo">
-            {{ miniNotaIdEdicao() ? 'Editar anotação' : 'Anotar passagem' }}
+        <div class="sheet-pegador" aria-hidden="true"></div>
+
+        <div class="note-sheet-topo">
+          <h1 id="mini-nota-titulo" class="note-sheet-titulo">
+            Note
           </h1>
-          <button
-            type="button"
-            class="btn-fechar-mini"
-            (click)="fecharDialogMiniNota()"
-            aria-label="Fechar janela de anotação"
-          >
-            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
-          </button>
-        </div>
 
-        <div class="mini-nota-barra-cores">
-          <div class="mini-nota-tipos">
-            <button
-              type="button"
-              [class.ativa]="miniNotaTipo() === 'nota'"
-              (click)="miniNotaTipo.set('nota')"
-            >
-              Nota
-            </button>
-            <button
-              type="button"
-              [class.ativa]="miniNotaTipo() === 'destaque'"
-              (click)="miniNotaTipo.set('destaque')"
-            >
-              Destaque
-            </button>
-          </div>
-
-          <div class="swatches-cor-inline">
-            @for (cor of coresDisponiveis; track cor) {
+          <div class="note-sheet-controlos">
+            <div class="note-mode-pill" role="tablist" aria-label="Modo de anotação">
               <button
                 type="button"
-                class="swatch-dot"
-                [attr.data-cor]="cor"
-                [class.ativa]="miniNotaCor() === cor"
-                (click)="miniNotaCor.set(cor)"
-                [attr.aria-label]="'Cor ' + cor"
+                role="tab"
+                [class.ativa]="miniNotaModo() === 'type'"
+                [attr.aria-selected]="miniNotaModo() === 'type'"
+                (click)="alternarModoNota('type')"
               >
-                @if (miniNotaCor() === cor) {
-                  <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
-                }
+                Type
               </button>
-            }
-          </div>
-        </div>
-
-        <div class="mini-nota-campo">
-          <label for="mini-citacao-input">Trecho do livro</label>
-          <textarea
-            id="mini-citacao-input"
-            rows="3"
-            placeholder="Cola ou ajusta o trecho que queres guardar..."
-            [ngModel]="miniNotaCitacao()"
-            (ngModelChange)="miniNotaCitacao.set($event)"
-          ></textarea>
-        </div>
-
-        <div class="mini-nota-campo">
-          <label for="mini-comentario-input">Tua reflexão</label>
-          <textarea
-            id="mini-comentario-input"
-            rows="3"
-            autofocus
-            placeholder="O que este trecho te faz pensar?"
-            [ngModel]="miniNotaComentario()"
-            (ngModelChange)="miniNotaComentario.set($event)"
-          ></textarea>
-        </div>
-
-        <div class="mini-nota-campo">
-          <span class="mini-nota-label">Etiquetas</span>
-          <div class="acoes-frase-ia" style="margin-bottom: 0.35rem;">
-            @for (tag of tagsSugeridas; track tag) {
               <button
                 type="button"
-                class="chip-acao-ia"
-                [class.ativa]="tagAtivaNaNota(tag)"
-                (click)="alternarTagSugerida(tag)"
+                role="tab"
+                [class.ativa]="miniNotaModo() === 'draw'"
+                [attr.aria-selected]="miniNotaModo() === 'draw'"
+                (click)="alternarModoNota('draw')"
               >
-                {{ tag }}
+                Draw
               </button>
+            </div>
+
+            <button
+              type="button"
+              class="note-swatch-circle"
+              [style.--swatch-cor]="corBotaoCirculoNota()"
+              [attr.aria-expanded]="mostrarPaletaCorNota()"
+              [attr.aria-label]="miniNotaModo() === 'draw' ? 'Escolher cor da caneta' : 'Escolher cor do destaque'"
+              (click)="mostrarPaletaCorNota.set(!mostrarPaletaCorNota())"
+            ></button>
+
+            <button
+              type="button"
+              class="btn-fechar-mini"
+              (click)="fecharDialogMiniNota()"
+              aria-label="Fechar janela de anotação"
+            >
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+        @if (mostrarPaletaCorNota()) {
+          <div class="note-paleta-popover" role="group" aria-label="Seleção rápida de cor">
+            @if (miniNotaModo() === 'draw') {
+              @for (cor of coresCaneta; track cor.hex) {
+                <button
+                  type="button"
+                  class="note-paleta-dot"
+                  [style.background]="cor.hex"
+                  [class.ativa]="miniNotaCorCaneta() === cor.hex"
+                  [attr.aria-label]="'Cor ' + cor.nome"
+                  (click)="selecionarCorSwatchesSheet(cor.hex)"
+                ></button>
+              }
+            } @else {
+              @for (cor of coresDisponiveis; track cor) {
+                <button
+                  type="button"
+                  class="swatch-dot"
+                  [attr.data-cor]="cor"
+                  [class.ativa]="miniNotaCor() === cor"
+                  (click)="selecionarCorSwatchesSheet(cor)"
+                  [attr.aria-label]="'Destaque ' + cor"
+                >
+                  @if (miniNotaCor() === cor) {
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                  }
+                </button>
+              }
             }
           </div>
-          <input
-            type="text"
-            placeholder="#favorita, #clássico"
-            [ngModel]="miniNotaTags()"
-            (ngModelChange)="miniNotaTags.set($event)"
-          />
+        }
+
+        <div role="tabpanel" aria-label="Desenho da anotação" [hidden]="miniNotaModo() !== 'draw'">
+          <div class="note-draw-painel">
+            @if (miniNotaCitacao().trim()) {
+              <p class="note-citacao-resumo">“{{ miniNotaCitacao().trim() }}”</p>
+            }
+
+            <app-pad-desenho
+              [desenhoInicial]="miniNotaDesenho()"
+              [corAtiva]="miniNotaCorCaneta()"
+              (corChange)="miniNotaCorCaneta.set($event)"
+              (desenhoChange)="miniNotaDesenho.set($event)"
+            ></app-pad-desenho>
+
+            <div class="mini-nota-campo mini-nota-campo-compacto">
+              <label for="mini-draw-comentario-input">Legenda ou reflexão (opcional)</label>
+              <input
+                id="mini-draw-comentario-input"
+                type="text"
+                placeholder="Ex.: Esboço da cena ou ideia principal..."
+                [ngModel]="miniNotaComentario()"
+                (ngModelChange)="miniNotaComentario.set($event)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-label="Texto da anotação" [hidden]="miniNotaModo() !== 'type'">
+          <div class="mini-nota-barra-cores">
+            <div class="mini-nota-tipos">
+              <button
+                type="button"
+                [class.ativa]="miniNotaTipo() === 'nota'"
+                (click)="miniNotaTipo.set('nota')"
+              >
+                Nota
+              </button>
+              <button
+                type="button"
+                [class.ativa]="miniNotaTipo() === 'destaque'"
+                (click)="miniNotaTipo.set('destaque')"
+              >
+                Destaque
+              </button>
+            </div>
+
+            <div class="swatches-cor-inline">
+              @for (cor of coresDisponiveis; track cor) {
+                <button
+                  type="button"
+                  class="swatch-dot"
+                  [attr.data-cor]="cor"
+                  [class.ativa]="miniNotaCor() === cor"
+                  (click)="miniNotaCor.set(cor)"
+                  [attr.aria-label]="'Cor ' + cor"
+                >
+                  @if (miniNotaCor() === cor) {
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                  }
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="mini-nota-campo">
+            <label for="mini-citacao-input">Trecho do livro</label>
+            <textarea
+              id="mini-citacao-input"
+              rows="2"
+              placeholder="Cola ou ajusta o trecho que queres guardar..."
+              [ngModel]="miniNotaCitacao()"
+              (ngModelChange)="miniNotaCitacao.set($event)"
+            ></textarea>
+          </div>
+
+          <div class="mini-nota-campo">
+            <label for="mini-comentario-input">Tua reflexão</label>
+            <textarea
+              id="mini-comentario-input"
+              rows="3"
+              autofocus
+              placeholder="O que este trecho te faz pensar?"
+              [ngModel]="miniNotaComentario()"
+              (ngModelChange)="miniNotaComentario.set($event)"
+            ></textarea>
+          </div>
+
+          @if (miniNotaDesenho(); as imgDesenho) {
+            <div class="note-type-desenho-preview">
+              <img [src]="imgDesenho" alt="Desenho associado a esta nota" />
+              <button type="button" class="chip-acao-ia" (click)="alternarModoNota('draw')">
+                <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
+                Editar desenho
+              </button>
+            </div>
+          }
+
+          <div class="mini-nota-campo">
+            <span class="mini-nota-label">Etiquetas</span>
+            <div class="acoes-frase-ia" style="margin-bottom: 0.35rem;">
+              @for (tag of tagsSugeridas; track tag) {
+                <button
+                  type="button"
+                  class="chip-acao-ia"
+                  [class.ativa]="tagAtivaNaNota(tag)"
+                  (click)="alternarTagSugerida(tag)"
+                >
+                  {{ tag }}
+                </button>
+              }
+            </div>
+            <input
+              type="text"
+              placeholder="#favorita, #clássico"
+              [ngModel]="miniNotaTags()"
+              (ngModelChange)="miniNotaTags.set($event)"
+            />
+          </div>
         </div>
 
         <div class="mini-nota-acoes">
@@ -806,10 +921,10 @@
           <button
             type="button"
             class="btn-guardar-nota"
-            [disabled]="miniNotaCitacao().trim().length < 2"
+            [disabled]="miniNotaCitacao().trim().length < 2 && !miniNotaDesenho()"
             (click)="guardarMiniNota()"
           >
-            Guardar no TextBook
+            {{ miniNotaIdEdicao() ? 'Atualizar nota' : 'Guardar no TextBook' }}
           </button>
         </div>
       </dialog>
