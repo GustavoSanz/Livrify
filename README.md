@@ -1,252 +1,235 @@
-# Starter SMINT — projeto base para o trabalho prático final
+<div align="center">
+  <img src="./src/assets/icon/favicon.png" width="110" alt="Livrify" />
 
-**CTeSP · Sistemas Móveis Interativos · 2026/2027**
+  <h1>Livrify</h1>
 
-Este projeto (**Ionic + Angular + Capacitor**) é o ponto de partida do TP2. Já traz
-a estrutura da aplicação, o início de sessão, o armazenamento no dispositivo, **uma
-funcionalidade completa de referência** (*Editar nome*) e o comando que gera a aplicação
-para Android e iOS. Vocês **implementam os ecrãs e fluxos que desenharam no Figma (TP1)
-por cima desta base**, seguindo as regras da secção 3.
+  <a href="#autores"><img src="https://img.shields.io/badge/ESTG%20%7C%20IPVC-Sistemas%20M%C3%B3veis%20Interativos-8b1d3d?style=for-the-badge&labelColor=1e1e2e" alt="IPVC ESTG" /></a>
+  <a href="#arranque"><img src="https://img.shields.io/badge/TP2-Ionic%20%2B%20Angular%20%2B%20Capacitor-6366f1?style=for-the-badge&labelColor=1e1e2e" alt="TP2 Mobile" /></a>
 
-> **Como usar:** trabalha sempre a partir desta pasta: não crias um projeto novo.
-> Apaga ou substitui livremente o código de exemplo que não precisares.
+  <p>
+    <strong>[✎ Frase principal: escreve aqui o resumo da Livrify numa frase, ex. Biblioteca Digital Interativa com Leitura em Voz Alta e TextBook Desenhável.]</strong><br />
+    <em>[✎ Frase secundária: descreve o público-alvo ou a experiência no telemóvel, ex. Lê livros em formato contínuo, destaca passagens, desenha ideias à mão e acompanha o teu progresso.]</em>
+  </p>
 
-## 1. Arrancar
+  <p>
+    <a href="#autores"><img src="https://img.shields.io/badge/-Autores-6366f1?style=for-the-badge" alt="Autores" /></a>
+    <a href="#showcase"><img src="https://img.shields.io/badge/-Showcase%20%26%20Figma-F24E1E?style=for-the-badge&logo=figma&logoColor=white" alt="Showcase e Figma" /></a>
+    <a href="#funcionalidades"><img src="https://img.shields.io/badge/-Funcionalidades-0f766e?style=for-the-badge" alt="Funcionalidades" /></a>
+    <a href="#arquitetura"><img src="https://img.shields.io/badge/-Arquitetura-4169E1?style=for-the-badge" alt="Arquitetura" /></a>
+    <a href="#servidor-binaos"><img src="https://img.shields.io/badge/-Servidor%20BinaOS-c81d4e?style=for-the-badge" alt="Servidor BinaOS" /></a>
+    <a href="#arranque"><img src="https://img.shields.io/badge/-Execu%C3%A7%C3%A3o%20%26%20APK-339933?style=for-the-badge" alt="Execução e APK" /></a>
+    <a href="#ia"><img src="https://img.shields.io/badge/-Declara%C3%A7%C3%A3o%20IA-8E75B2?style=for-the-badge" alt="Declaração IA" /></a>
+  </p>
 
-Precisas de **Node.js 24 LTS** (`node --version`). Depois, na pasta do projeto:
+  <p>
+    <img src="https://img.shields.io/badge/Ionic-9.0-3880FF?style=for-the-badge&logo=ionic&logoColor=white&labelColor=1e1e2e" alt="Ionic 9" />
+    <img src="https://img.shields.io/badge/Angular-22.2-DD0031?style=for-the-badge&logo=angular&logoColor=white&labelColor=1e1e2e" alt="Angular 22" />
+    <img src="https://img.shields.io/badge/Capacitor-8.6-119EFF?style=for-the-badge&logo=capacitor&logoColor=white&labelColor=1e1e2e" alt="Capacitor 8" />
+    <img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white&labelColor=1e1e2e" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Node.js-24%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white&labelColor=1e1e2e" alt="Node.js" />
+    <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white&labelColor=1e1e2e" alt="PostgreSQL" />
+    <img src="https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge&logo=android&logoColor=black&labelColor=1e1e2e" alt="Android APK" />
+  </p>
+</div>
+
+---
+
+> [!IMPORTANT]
+> **Contexto Académico:** Trabalho Prático 2 (**TP2**) desenvolvido no âmbito da unidade curricular de **Sistemas Móveis Interativos (SMINT)** (CTeSP em Desenvolvimento Web e Multimédia - **ESTG / IPVC**, 2026/2027), sob orientação da docente **Valérie Duarte**.
+>
+> **[✎ Nota introdutória do grupo]:** [Escreve aqui em 1-2 frases como a Livrify transforma o protótipo Figma do TP1 numa aplicação híbrida Web + Android sobre o projeto base Starter SMINT.]
+
+---
+
+<h2 id="autores">👥 Autores e Distribuição de Tarefas</h2>
+
+<div align="center">
+  <table>
+    <tr>
+      <th align="center">Autor</th>
+      <th align="center">N.º Aluno</th>
+      <th align="left">Principais Responsabilidades</th>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/images/auth-livrinho.png" width="64" alt="Gustavo Sanz" /><br />
+        <strong>Gustavo Sanz</strong>
+      </td>
+      <td align="center"><code>36640</code></td>
+      <td>[✎ Descreve aqui as tuas tarefas concretas: ex. Implementação Angular/Ionic sobre o Starter SMINT, leitor contínuo e importação EPUB/TXT, TextBook com modo de desenho tátil <code>Type | Draw</code> (<code>pad-desenho.component</code>), modo Audiolivro TTS, integração com o servidor BinaOS (PostgreSQL cifrado AES-256-GCM, Piper TTS, Ollama/Gemini) e build Android / distribuição via Stopp-Store.]</td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./src/assets/images/auth-livro-aberto.png" width="64" alt="Sara Andrade" /><br />
+        <strong>Sara Andrade</strong>
+      </td>
+      <td align="center"><code>36265</code></td>
+      <td>[✎ Descreve aqui as tarefas concretas da Sara: ex. Design System e protótipo interativo no Figma (TP1), definição visual dos fluxos de Boas-vindas, Autenticação, Biblioteca, paletas e tipografia em SCSS e avaliação das heurísticas de Nielsen.]</td>
+    </tr>
+  </table>
+</div>
+
+---
+
+<h2 id="showcase">📸 Showcase, Protótipo Figma e Heurísticas</h2>
+
+<p align="center">
+  <a href="https://www.figma.com/design/aUnl76Fw7m53P9C93Q6j3P/TP2_SMINT?node-id=0-1&t=oD9JK2y5cEAqBMlc-1">
+    <img src="https://img.shields.io/badge/Figma-Abrir%20Prot%C3%B3tipo%20TP2__SMINT-F24E1E?style=for-the-badge&logo=figma&logoColor=white&labelColor=1e1e2e" alt="Protótipo Figma Livrify" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="./docs/screenshots/inicio.png" width="23%" alt="Ecrã Início Livrify" />
+  <img src="./docs/screenshots/biblioteca.png" width="23%" alt="Biblioteca Livrify" />
+  <img src="./docs/screenshots/leitor-draw.png" width="23%" alt="Leitor com TextBook Type | Draw" />
+  <img src="./docs/screenshots/textbook.png" width="23%" alt="Lista e Esboços no TextBook" />
+</p>
+
+> [!TIP]
+> **Elementos de Entrega SMINT:**
+> - **Protótipo no Figma:** [TP2_SMINT (Figma)](https://www.figma.com/design/aUnl76Fw7m53P9C93Q6j3P/TP2_SMINT?node-id=0-1&t=oD9JK2y5cEAqBMlc-1) *(acrescentar em `docs/` capturas dos User Flows do Figma e alinhar ecrãs finais antes de comprimir o `.zip`)*.
+> - **Documentação de IA obrigatória:** consultar [`IA.md`](./IA.md).
+> - **Heurísticas de Nielsen verificadas diretamente na aplicação:**
+>   1. **Visibilidade do estado do sistema:** o leitor apresenta progresso contínuo (`tempo · ~min restantes · %`), a Biblioteca destaca os filtros e separadores ativos, o TextBook mostra contadores de minutos/livros/notas e todas as operações dão feedback imediato via `FeedbackService` (`toastRapido`, `sucesso`, `erro`) ou mensagens de estado vazio (ex. `Ainda não abriste nenhum livro.` em `inicio.page.html`).
+>   2. **Controlo e liberdade do utilizador:** no painel `Note` (`Type | Draw`), o utilizador pode alternar livremente entre texto e desenho sem perder os traços já desenhados, contando ainda com **Caneta**, **Borracha**, **Desfazer (`Undo`)** e **Limpar** (`pad-desenho.component.html`), além de edição e remoção direta no TextBook.
+>   3. **Prevenção de erros e ajuda no diagnóstico:** os formulários reativos (`login`, `registo`, `editar-nome`, `nota-leitura-form`) bloqueiam submissões inválidas com mensagens específicas em português (`mensagemErro` em `core/utils/mensagens-validacao.ts`), e ações destrutivas (eliminar anotação ou libertar espaço de livros em `textbook.page.ts`) exigem diálogo prévio `FeedbackService.confirmar()`.
+
+---
+
+<h2 id="funcionalidades">✨ Funcionalidades Implementadas</h2>
+
+[✎ Escreve aqui um parágrafo curto com as tuas palavras sobre a experiência principal de utilização da app.]
+
+- **Onboarding e Autenticação (`features/onboarding/`, `features/auth/`):** ecrã inicial de boas-vindas, hub de entrada, login/registo com validação reativa (`Validators` + `mensagens-validacao.ts`), conta demo local via `StorageService` (`Capacitor Preferences`) e suporte opcional a autenticação JWT / Google OAuth no servidor BinaOS.
+- **Início (`features/inicio/`):** acesso rápido aos livros lidos recentemente e navegação por autores, séries, etiquetas e formatos.
+- **Biblioteca e Catálogo (`features/biblioteca/`):** pesquisa, filtros por estado (*Modernos*, *Completos*, *Todos*) e categorias, vista dedicada por autores (`/autores`, `/autores/:autor`), detalhe da obra (`/livro/:id`) e importação de ficheiros locais (`EPUB`/`TXT`) ou recomendações assistidas por IA (`ia.service.ts`).
+- **Leitor Contínuo e Modo Audiolivro (`/ler/:id`):** leitura de capítulos com controlo de tipografia, tempo de leitura diário e reprodução em voz alta via `@capgo/capacitor-speech-synthesis` ou motor neuronal Piper no servidor (`audiolivro.service.ts`).
+- **TextBook Interativo - `Type | Draw` (`pad-desenho.component.ts`, `features/textbook/`):** seleção direta de excertos para criar destaques ou apontamentos, alternância entre **nota escrita (`Type`)** e **desenho livre em Canvas tátil (`Draw`)** (`PointerEvent`, 6 cores, caneta/borracha, 3 espessuras, *Undo*, *Limpar* e exportação PNG transparente persistida entre sessões), pesquisa e separadores (`Destaques`, `Notes`, `Estatísticas`, `Espaço`).
+- **Perfil e Preferências (`features/perfil/`):** edição de nome (`editar-nome`), estado da ligação ao servidor e verificação de atualizações nativas (`atualizacao.service.ts`).
+
+---
+
+<h2 id="arquitetura">🧩 Arquitetura do Projeto (<code>src/app/</code>)</h2>
+
+O projeto mantém integralmente a separação obrigatória entre **páginas standalone** (`features/`), **estado/lógica reativa** com `signal`/`computed` (`core/services/`), **modelos tipados sem `any`** (`core/models/`) e **persistência multiplataforma** via `StorageService`.
+
+```text
+src/app/
+├── core/
+│   ├── components/
+│   │   ├── pad-desenho/        # Canvas tátil Type | Draw (PointerEvent + exportação PNG)
+│   │   └── splash-overlay/     # Ecrã de arranque animado
+│   ├── guards/
+│   │   └── auth.guard.ts       # Proteção de rotas privadas
+│   ├── models/                 # livro.model.ts, textbook.model.ts, utilizador.model.ts, ai.model.ts
+│   ├── services/               # auth, livros, textbook, audiolivro, ia, api-servidor, atualizacao, feedback, storage
+│   └── utils/                  # importador-livro, leitor-texto, pesquisa-livros, mensagens-validacao, proxy-urls
+├── features/
+│   ├── onboarding/             # boas-vindas
+│   ├── auth/                   # auth-hub, login, registo
+│   ├── inicio/                 # painel inicial
+│   ├── biblioteca/             # library, autores, autor-livros, livro-detalhe, leitor
+│   ├── textbook/               # textbook (lista/notas/estatísticas) e nota-leitura-form
+│   └── perfil/                 # perfil e editar-nome
+├── shell/                      # tabs.page (Início | Biblioteca | TextBook)
+└── app.routes.ts               # Rotas lazy standalone (rotas fixas antes das parametrizadas)
+```
+
+---
+
+<h2 id="servidor-binaos">🖥️ Integração com Servidor BinaOS (Backend, TTS e Stopp-Store)</h2>
+
+Além do funcionamento autónomo no dispositivo (`StorageService`), a Livrify liga-se opcionalmente ao servidor **`bina-server` (BinaOS)** através do proxy Node (`scripts/livros-proxy.mjs`, contentor `bina-livrify-api` na porta `:11435` / rota pública `/livros/*`) e da base de dados **PostgreSQL 16** (`database/livrify_postgres.sql`).
+
+### Base de Dados PostgreSQL (`database/livrify_postgres.sql`)
+
+| Tabela | Colunas principais | Finalidade |
+| :--- | :--- | :--- |
+| `utilizadores` | `id`, `nome`, `email`, `password_hash`, `google_sub`, `minutos_hoje`, `segundos_hoje` | Contas, login Google OAuth e contador diário de leitura |
+| `livros_utilizador` | `PK (user_id, id)`, `titulo`, `autor`, `pagina_atual`, `capitulos (jsonb)`, `para_ti` | Sincronização da biblioteca e posição exata de leitura |
+| `notas_textbook` | `id`, `user_id`, `livro_id`, `citacao`, `comentario`, `desenho_data_url`, `tipo`, `cor`, `dados_cifrados` | Destaques, notas e desenhos Canvas (com suporte a cifragem `AES-256-GCM`) |
+| `app_versoes` | `version_code`, `version_name`, `apk_url`, `changelog`, `obrigatoria` | Controlo de versões OTA e catálogo Android |
+
+### Endpoints Proxy (`scripts/livros-proxy.mjs`) e Serviços Integrados
+
+| Área | Rotas / Módulos | Descrição |
+| :--- | :--- | :--- |
+| **Autenticação e Perfil** | `/api/auth/registar`, `/api/auth/entrar`, `/api/auth/google/*`, `/api/auth/sessao`, `/api/auth/nome`, `/api/perfil/minutos` | Registo/login JWT, Google OAuth e registo de minutos lidos |
+| **Biblioteca e TextBook** | `/api/livros`, `/api/livros/lote`, `/api/livros/:id`, `/api/notas`, `/api/notas/lote`, `/api/notas/:id` | Persistência em lote e individual com cifra `AES-256-GCM` para conteúdo sensível |
+| **Voz Neuronal (TTS) e IA** | `scripts/piper_worker.py`, `OLLAMA_CHAT_URL` / `OLLAMA_PRIMARY_CHAT_URL`, `ia.service.ts` | Síntese WAV offline via Piper (`bina-livrify-api`) e assistente/recomendações via Ollama / Gemini |
+| **Releases APK & Web** | `/api/atualizacoes/ultima`, `/api/atualizacoes/apk`, `scripts/compilar_e_publicar.ps1` | Compilação Android assinada (Release Keystore), publicação automática na **Stopp-Store** e notificação no BinaOS |
+
+<div align="center">
+  <a href="https://bina-server.taila8ef3d.ts.net/livrify/"><img src="https://img.shields.io/badge/-Livrify%20Web%20(BinaOS)-c81d4e?style=for-the-badge" alt="Livrify Web" /></a>
+  <a href="https://bina-server.taila8ef3d.ts.net/stopp-store/"><img src="https://img.shields.io/badge/-Stopp--Store%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Stopp-Store" /></a>
+</div>
+
+---
+
+<h2 id="arranque">🚀 Execução Local, App Android e Preparação da Entrega</h2>
+
+### 1. Arrancar no Navegador (Modo Web / Mobile DevTools)
+
+Requer **Node.js 24 LTS** (`node --version`). Numa cópia limpa do projeto:
 
 ```bash
 npm install
 npm start
 ```
 
-O `npm install` descarrega as dependências e pode atualizar o `package-lock.json`: é normal.
+Abrir **http://localhost:4200** e ativar o modo de dispositivo móvel nas Ferramentas de Programador (**F12**).
+- **Conta demo local:** `demo@ctesp.pt` / `demo1234` (também é possível criar conta nova em `/registo`).
 
-Abre **http://localhost:4200**. No navegador, abre as ferramentas de programador
-(F12) e ativa o **modo de dispositivo móvel** para veres a aplicação como num telemóvel.
+### 2. Gerar e Testar a App Android Nativa (Capacitor)
 
-**Conta demo:** `demo@ctesp.pt` / `demo1234`. Também podes criar uma conta nova.
+```bash
+# Sincronizar www/ e abrir Android Studio
+npm run mobile:android
 
-Para parar, usa **Ctrl+C**. Se `npm install` falhar com erro de versão, confirma a versão do Node.js.
-
-## 2. O que já funciona
-
-| Funcionalidade | Onde está |
-| --- | --- |
-| Criar conta, entrar e terminar sessão (**só local**, sem servidor) | `features/auth/`, `core/services/auth.service.ts` |
-| Bloquear páginas a quem não iniciou sessão | `core/guards/auth.guard.ts`, `app.routes.ts` |
-| Barra de separadores (Início, Notas, Perfil) | `shell/tabs.page.*` |
-| **Referência 1 — formulário simples: Editar nome** (validação, guardar, mensagem) | `features/perfil/editar-nome/` |
-| **Referência 2 — lista completa: Notas** (criar, ver detalhe, editar, eliminar com confirmação, filtro, estado vazio) | `features/notas/`, `core/services/notas.service.ts` |
-| Guardar dados que continuam lá depois de fechar a app | `core/services/storage.service.ts` |
-| Mensagens ao utilizador (toast de sucesso, alerta de erro) | `core/services/feedback.service.ts` |
-| Mensagens de erro de formulários em português | `core/utils/mensagens-validacao.ts` |
-| Cores e tipo de letra da aplicação | `theme/variables.scss` |
-
-> **Aviso:** as palavras-passe ficam guardadas em texto simples no dispositivo. O foco desta
-> UC é o **desenvolvimento web** da aplicação. A persistência de dados em profundidade e a
-> segurança (autenticação, cifragem, servidores) são outros assuntos e **não fazem parte desta
-> UC**. Numa aplicação a sério, o início de sessão é feito por um servidor.
-
-## 3. Regras do projeto (obrigatórias)
-
-Estas regras mantêm todos os trabalhos com a mesma arquitetura e facilitam a avaliação.
-
-1. **Trabalha sobre esta base.** Mantém a estrutura `core/`, `features/` e `shell/`.
-2. **Uma pasta por funcionalidade** em `features/`. As páginas são *standalone* e registadas em
-   `app.routes.ts` com carregamento por rota (`loadComponent`), como nos exemplos.
-3. **Páginas e serviços separados.** A página mostra dados e reage aos cliques; os dados e a lógica
-   ficam num serviço em `core/services/`.
-4. **Os dados são guardados através do `StorageService`**, nunca diretamente no `localStorage`.
-5. **Modelos como interfaces** em `core/models/`. Evita `any`.
-6. **Formulários reativos** com `Validators`, e mensagens de erro pela função `mensagemErro` (acrescenta-lhe os teus casos).
-7. **Feedback ao utilizador pelo `FeedbackService`** (toast de sucesso, alerta de erro) e mensagem quando uma lista está vazia.
-8. **Cores e tipo de letra em `theme/variables.scss`**, em vez de valores repetidos pelas páginas.
-9. **Componentes Ionic** (`ion-*`), e **nada que só funcione no navegador** (por exemplo `window.alert`):
-   a aplicação tem de funcionar também como app nativa (ver secção 9).
-10. **Todos os ecrãs do teu Figma** (dos fluxos do TP1 escolhidos) têm de existir na aplicação, ligados como no Figma.
-
-## 4. Estrutura
-
-```text
-src/app/
-├── core/                 ← partilhado por toda a app
-│   ├── models/           ← o formato dos dados (interfaces)
-│   ├── services/         ← lógica e dados (guardar, ler, autenticação, mensagens)
-│   ├── guards/           ← regras de acesso às páginas
-│   └── utils/            ← funções de apoio
-├── features/             ← uma pasta por funcionalidade — AQUI é que trabalhas
-│   ├── auth/             ← login e registo
-│   ├── inicio/           ← página inicial (exemplo; substitui-a)
-│   ├── notas/            ← lista de notas: criar, ver, editar, eliminar (referência para listas)
-│   └── perfil/           ← perfil + editar nome (referência para um formulário simples)
-├── shell/                ← barra de separadores
-├── app.routes.ts         ← lista de páginas e os seus endereços
-└── app.component.*       ← raiz da aplicação
+# Build + publicação assinada para a Stopp-Store (ambiente Windows + Dell)
+.\scripts\compilar_e_publicar.ps1 -BumpVersion -Changelog "Descrição da atualização"
 ```
 
-**A regra principal:** a **página** mostra dados e reage aos cliques; o **serviço**
-guarda e calcula. A página `editar-nome` não sabe como o nome é gravado: pede-o ao `AuthService`.
-Se mantiveres esta separação, o código fica mais simples de testar e de explicar na defesa.
+### 3. Checklist Antes de Submeter o `.zip` no Moodle
 
-## 5. Seguir o exemplo: do ecrã aos dados guardados
+- Confirmar o nome padrão do ficheiro: `TP2_SMINT_<NUMERO_ALUNO_1>_<NUMERO_ALUNO_2>[...].zip`
+- Apagar `node_modules/`, `www/` e `.angular/` *(as pastas `android/` e `ios/` também podem ser omitidas)*
+- Manter `package.json`, `package-lock.json`, `IA.md`, o código `src/` e as capturas do Figma
+- Testar num diretório limpo que `npm install && npm start` arranca sem erros
 
-Abre `features/perfil/editar-nome/editar-nome.page.ts` e segue o caminho:
+---
 
-1. O **formulário** tem regras (`Validators.required`, `minLength`, `maxLength`).
-2. Se for inválido, `erro()` devolve a mensagem que aparece por baixo do campo.
-3. Se for válido, `guardar()` chama `auth.atualizarNome(...)`.
-4. O serviço grava no `StorageService` e atualiza o estado da aplicação.
-5. Aparece um **toast** de sucesso e volta-se ao perfil. Se algo falhar, aparece um **alerta**.
-6. Fecha e volta a abrir a aplicação: o nome alterado continua lá.
+<h2 id="ia">🤖 Declaração de Uso de Inteligência Artificial</h2>
 
-Estes seis passos são o padrão para **todas** as funcionalidades que vais criar.
+Em conformidade com a secção *Utilização de Inteligência Artificial* do enunciado de **TP2 · SMINT**, todo o apoio de ferramentas de IA encontra-se detalhado em **[`IA.md`](./IA.md)**.
 
-### A lista de Notas: o que aprender com ela
+<p align="left">
+  <img src="https://img.shields.io/badge/Google_Antigravity-Gemini%20(Pago)-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white&labelColor=1e1e2e" alt="Google Antigravity Gemini Pago" />
+  <img src="https://img.shields.io/badge/Google_Gemini-Vers%C3%A3o%20Gratuita-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white&labelColor=1e1e2e" alt="Google Gemini Gratuito" />
+</p>
 
-Abre o separador **Notas** na aplicação e experimenta tudo. Depois lê o código pela ordem seguinte.
+- **Ferramentas utilizadas pelo grupo:** **Google Gemini** exclusivamente - conta paga/Antigravity (Gustavo Sanz) e versão gratuita do Gemini (Sara Andrade), sem recurso a outras plataformas de IA.
+- **Resumo da utilização:** [✎ Escreve ou revê aqui em 2-3 linhas como usaram o Gemini (ex. apoio no desenho do componente Canvas `Type | Draw`, estrutura do proxy PostgreSQL cifrado, organização do `README.md`/`IA.md` e revisão de compilação TypeScript/Android), tendo todo o código sido compreendido, adaptado e testado pelos autores.]
 
-| Ficheiro | O que mostra |
-| --- | --- |
-| `core/models/nota.model.ts` | Uma **interface** TypeScript descreve os dados. `NotaDados` são só os campos que o utilizador preenche. |
-| `core/services/notas.service.ts` | **Signals e `async`**: o estado vive num `signal`; `computed` ordena as notas; cada função `async` grava no `StorageService` e atualiza o signal, e os ecrãs atualizam-se sozinhos. A chave inclui o `id` do utilizador: cada conta tem as suas notas. |
-| `features/notas/notas/` | **Lista**: `@for` desenha as notas; `computed` aplica o filtro (Todas / Importantes); `@if` mostra o **estado vazio**; `ionViewWillEnter` recarrega os dados sempre que o ecrã aparece. |
-| `features/notas/nota-detalhe/` | **Rota com parâmetro** (`/notas/:id`): o `id` do endereço chega à página por `input()`. Eliminar pede **confirmação** (`feedback.confirmar`). Se a nota não existir, mostra uma mensagem. |
-| `features/notas/nota-form/` | **Um formulário, dois modos**: criar (`/notas/nova`) ou editar (`/notas/:id/editar`). Em modo de edição, o formulário é preenchido com a nota. |
-| `app.routes.ts` | As rotas fixas (`notas/nova`) vêm **antes** das rotas com parâmetro (`notas/:id`). |
+---
 
-Conceitos que vais encontrar:
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="./src/assets/images/logo-binaos.jpg" width="115" alt="BinaOS Logo" /><br /><br />
+        <strong>Infraestrutura BinaOS Core</strong><br />
+        <sub>Servidor Dell | PostgreSQL 16 | Piper TTS | Stopp-Store</sub><br /><br />
+        <a href="https://bina-server.taila8ef3d.ts.net/livrify/"><img src="https://img.shields.io/badge/BinaOS-livrify--api-c81d4e?style=for-the-badge&labelColor=14080e" alt="BinaOS livrify-api" /></a>
+      </td>
+      <td align="center" width="50%">
+        <img src="./src/assets/images/logo-kali-a51.jpg" width="115" alt="Kali A51 Logo" /><br /><br />
+        <strong>Segurança e Perímetro Kali A51</strong><br />
+        <sub>Sentinel Watchdog | Tailscale Funnel | Cifragem AES-256-GCM</sub><br /><br />
+        <img src="https://img.shields.io/badge/Kali%20A51-Protegido-0f766e?style=for-the-badge&labelColor=14080e" alt="Kali A51 Protegido" />
+      </td>
+    </tr>
+  </table>
+</div>
 
-- **`signal`**: uma caixa com um valor que o Angular vigia. Lê-se com `()`, por exemplo `notas()`. Quando muda, tudo o que o lê atualiza.
-- **`computed`**: um valor calculado a partir de signals; recalcula sozinho.
-- **`async` / `await`**: guardar e ler no dispositivo leva algum tempo. `await` espera pelo resultado sem bloquear a aplicação.
-- **`try / catch`**: se algo falhar, mostra-se um alerta ao utilizador em vez de deixar a app a «não fazer nada».
-
-## 6. Acrescentar a tua funcionalidade
-
-**Copia o padrão das Notas.** Quase todas as aplicações têm uma lista de «coisas» (receitas, treinos, locais, cartas
-de estudo…): o que muda é o **nome** e os **campos**. Passo a passo, para uma aplicação de receitas:
-
-1. **Modelo** — copia `core/models/nota.model.ts` para `receita.model.ts` e muda os campos
-   (`titulo`, `porcoes`, `ingredientes`…).
-2. **Serviço** — copia `core/services/notas.service.ts` para `receitas.service.ts`. Muda os nomes e a chave
-   de armazenamento (`` `receitas-${utilizador.id}` ``).
-3. **Páginas** — copia a pasta `features/notas/` para `features/receitas/` e adapta os campos dos formulários,
-   as validações e os textos.
-4. **Rotas** — em `app.routes.ts`, copia as rotas das notas e muda os nomes e os `path`.
-5. **Separador** — se a lista for um separador, acrescenta um `ion-tab-button` em `shell/tabs.page.html`
-   (o valor de `tab` é igual ao `path` da rota) e regista o ícone em `tabs.page.ts`
-   (ícones em [ionic.io/ionicons](https://ionic.io/ionicons)).
-6. **Apaga o que não usas** (as Notas, se não fizerem parte da tua aplicação).
-
-Copiar não é fazer batota: é o objetivo da base. Mas tens de **perceber** o que copiaste e de o explicar na defesa.
-O que torna o teu trabalho teu são os **ecrãs do teu Figma**, a **funcionalidade específica** e a **complexidade** que acrescentares.
-
-Não precisas de seguir esta estrutura à letra. Precisas de manter o código organizado e de o saberes explicar.
-
-## 7. Adaptar o design do Figma
-
-1. Em `theme/variables.scss`, troca a **cor principal** e o **tipo de letra** pelos do teu Figma.
-   Há uma ligação para um gerador que calcula as variações da cor.
-2. Para estilos de uma só página, usa o `.scss` dessa página. Para estilos de toda a app, `global.scss`.
-3. Usa os componentes Ionic ([ionicframework.com/docs/components](https://ionicframework.com/docs/components))
-   antes de criares os teus: já têm o comportamento certo para telemóvel.
-4. O modo escuro já funciona com o do sistema. Testa os teus ecrãs nos dois modos.
-5. Os tamanhos dos campos e dos botões, e o espaço entre eles, vêm de classes em `global.scss`:
-   `.conteudo-estreito` (largura máxima do conteúdo), `.campo` (um campo de formulário com a sua mensagem de erro)
-   e `.acoes` (botões lado a lado, com espaço). Usa-as nas tuas páginas, como nos exemplos, e ajusta os valores ao teu Figma.
-
-## 8. Guardar dados e ver o que está guardado
-
-`StorageService` usa o **Capacitor Preferences**: no navegador grava no *localStorage* e, no
-Android/iOS, no armazenamento nativo. Serve para listas pequenas (dezenas de registos).
-
-Para ver os dados no navegador: **F12 → Application → Local Storage → localhost:4200**.
-As chaves começam por `CapacitorStorage.`. Para recomeçar do zero, apaga-as ou
-usa uma janela anónima.
-
-## 9. Correr no telemóvel (Android e iOS)
-
-A mesma aplicação corre no **navegador** e como **app nativa**, graças ao [Capacitor](https://capacitorjs.com/docs).
-Já está configurado (`capacitor.config.ts`) e há um comando que faz tudo por ti:
-
-| Quero... | Comando | Precisas de |
-| --- | --- | --- |
-| Gerar a app **Android** | `npm run mobile:android` | [Android Studio](https://developer.android.com/studio) |
-| Gerar a app **iOS** | `npm run mobile:ios` | Um Mac com Xcode |
-
-O comando compila a aplicação, cria a pasta nativa (`android/` ou `ios/`, só da primeira vez), sincroniza o
-código e abre o Android Studio ou o Xcode. **Sempre que mudares o código, volta a executar o mesmo comando.**
-
-> Sem Android Studio nem Mac? **Não faz mal:** a aplicação é sempre demonstrada no navegador.
-> Mesmo assim, o código tem de respeitar a regra 9 para poder correr no telemóvel.
-
-### 9.1 Instalar as ferramentas (uma só vez)
-
-- **Android (Windows, macOS ou Linux):** instala o [Android Studio](https://developer.android.com/studio) e abre-o uma vez
-  para completar o assistente inicial (descarrega o SDK do Android). Já inclui o Java necessário.
-- **iOS (só macOS):** instala o **Xcode** pela App Store (o Capacitor 8 pede o Xcode 26 ou mais recente) e executa
-  `xcode-select --install` no terminal.
-- Lista completa e atualizada de requisitos: [Capacitor — Environment Setup](https://capacitorjs.com/docs/getting-started/environment-setup).
-- Se algo falhar, executa `npx cap doctor`: diagnostica o que falta no teu computador.
-
-### 9.2 Testar num telemóvel Android (com cabo)
-
-1. No telemóvel, ativa as **Opções de programador** e a **Depuração USB**
-   ([como fazer](https://developer.android.com/studio/debug/dev-options)).
-2. Liga o telemóvel ao computador por cabo e aceita o pedido «Permitir depuração USB».
-3. Executa `npm run mobile:android`. O Android Studio abre: **espera que o Gradle termine de sincronizar** (barra de progresso em baixo).
-4. Escolhe o teu telemóvel na barra superior e carrega em **Run ▶**. A app instala-se e abre no telemóvel
-   ([guia oficial](https://developer.android.com/studio/run/device)).
-
-### 9.3 Testar num telemóvel Android (sem cabo, com ficheiro .apk)
-
-1. No Android Studio: **Build → Generate App Bundles or APKs → Generate APKs**
-   (em versões mais antigas: *Build → Build Bundle(s) / APK(s) → Build APK(s)*).
-2. Quando terminar, carrega em **locate** para abrir a pasta com o ficheiro `app-debug.apk`.
-3. Envia o `.apk` para o telemóvel (email, Drive, cabo…), abre-o e permite a instalação de «fontes desconhecidas» quando pedido.
-
-### 9.4 Não tenho telemóvel Android: usar o emulador
-
-No Android Studio, abre o **Device Manager**, cria um telemóvel virtual e carrega em **Run ▶**
-([guia oficial](https://developer.android.com/studio/run/managing-avds)). Num Mac, o Xcode tem o seu simulador de iPhone.
-
-### 9.5 Testar num iPhone (só com Mac)
-
-1. Executa `npm run mobile:ios`. O Xcode abre.
-2. Em **Xcode → Settings → Accounts**, adiciona a tua **conta Apple** (a gratuita chega).
-3. Seleciona o projeto **App** → separador **Signing & Capabilities** → escolhe a tua conta em **Team**.
-   Se o Xcode se queixar, muda o *Bundle Identifier* para um nome único (por exemplo `pt.ctesp.teunome.app`).
-4. Liga o iPhone ao Mac por cabo e ativa o **Modo de programador** no iPhone (*Definições → Privacidade e segurança → Modo de programador*).
-5. Escolhe o teu iPhone na barra superior do Xcode e carrega em **Run ▶**
-   ([guia oficial](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device)).
-6. Na primeira vez, no iPhone: *Definições → Geral → VPN e gestão de dispositivos* → confia no teu perfil.
-
-Com a conta gratuita, a app deixa de abrir ao fim de **7 dias**: basta voltar a carregar em Run.
-
-### 9.6 Notas
-
-- Altera o `appId` e o `appName` em `capacitor.config.ts` **antes** de gerares a app nativa pela primeira vez.
-- As pastas `android/` e `ios/` são geradas: não precisas de editar o código nativo.
-- Se mudares o código e a app nativa não mostrar a alteração, volta a executar `npm run mobile:android` (ou `mobile:ios`).
-- Documentação: [Capacitor Android](https://capacitorjs.com/docs/android) · [Capacitor iOS](https://capacitorjs.com/docs/ios) ·
-  [Capacitor — fluxo de trabalho](https://capacitorjs.com/docs/basics/workflow).
-
-## 10. Entrega
-
-- Entrega o projeto num `.zip`, **sem** `node_modules/`, `www/` e `.angular/`.
-- As pastas `android/` e `ios/` também podem ser omitidas: são geradas pelo comando da secção 9.
-- Se usares Git (recomendado), faz *commits* pequenos e com mensagens claras
-  (`Adiciona formulário de receita`). Usar o GitHub é opcional.
-- Antes de entregar, numa pasta limpa, confirma que `npm install` e `npm start` funcionam.
-
-## 11.Autores
-- Sara Andrade (36265)
-- Gustavo Sanz (36640)
-## 12. Documentação para consultar
-
-- [Ionic com Angular](https://ionicframework.com/docs/angular/overview) e [componentes](https://ionicframework.com/docs/components)
-- [Formulários reativos (Angular)](https://angular.dev/guide/forms/reactive-forms)
-- [Rotas (Angular)](https://angular.dev/guide/routing)
-- [Capacitor Preferences](https://capacitorjs.com/docs/apis/preferences)
-- [Capacitor — primeiros passos](https://capacitorjs.com/docs/getting-started)
