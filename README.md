@@ -52,7 +52,7 @@
     </tr>
     <tr>
       <td align="center">
-        <img src="./src/assets/images/auth-livrinho.png" width="64" alt="Gustavo Sanz" /><br />
+        <img src="./src/assets/images/avatar-gustavo-gitea.jpg" width="64" alt="Gustavo Sanz" /><br />
         <strong>Gustavo Sanz</strong>
       </td>
       <td align="center"><code>36640</code></td>
@@ -60,7 +60,7 @@
     </tr>
     <tr>
       <td align="center">
-        <img src="./src/assets/images/auth-livro-aberto.png" width="64" alt="Sara Andrade" /><br />
+        <img src="https://avatars.githubusercontent.com/u/336518541?v=4" width="64" alt="Sara Andrade" /><br />
         <strong>Sara Andrade</strong>
       </td>
       <td align="center"><code>36265</code></td>
