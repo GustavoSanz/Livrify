@@ -56,7 +56,7 @@
         <strong>Gustavo Sanz</strong>
       </td>
       <td align="center"><code>36640</code></td>
-      <td>[✎ Descreve aqui as tuas tarefas concretas: ex. Implementação Angular/Ionic sobre o Starter SMINT, leitor contínuo e importação EPUB/TXT, TextBook com modo de desenho tátil <code>Type | Draw</code> (<code>pad-desenho.component</code>), modo Audiolivro TTS, integração com o servidor BinaOS (PostgreSQL cifrado AES-256-GCM, Piper TTS, Ollama/Gemini) e build Android / distribuição via Stopp-Store.]</td>
+      <td><strong>Programação e Desenvolvimento Full Stack:</strong> implementação completa da aplicação em Angular / Ionic / Capacitor sobre o <em>Starter SMINT</em>, leitor contínuo e importação EPUB/TXT, TextBook com modo de desenho tátil <code>Type | Draw</code> (<code>pad-desenho.component</code>), modo Audiolivro TTS, integração com o servidor BinaOS (PostgreSQL cifrado AES-256-GCM, Piper TTS, Ollama/Gemini) e build Android / distribuição via Stopp-Store.</td>
     </tr>
     <tr>
       <td align="center">
@@ -64,7 +64,7 @@
         <strong>Sara Andrade</strong>
       </td>
       <td align="center"><code>36265</code></td>
-      <td>[✎ Descreve aqui as tarefas concretas da Sara: ex. Design System e protótipo interativo no Figma (TP1), definição visual dos fluxos de Boas-vindas, Autenticação, Biblioteca, paletas e tipografia em SCSS e avaliação das heurísticas de Nielsen.]</td>
+      <td><strong>Design e Prototipagem no Figma:</strong> conceção completa do Design System e protótipo interativo no Figma (<code>TP2_SMINT</code>), definição da identidade visual, paleta de cores, tipografia, ecrãs e User Flows da aplicação.</td>
     </tr>
   </table>
 </div>
@@ -215,21 +215,20 @@ Em conformidade com a secção *Utilização de Inteligência Artificial* do enu
 ---
 
 <div align="center">
-  <table>
-    <tr>
-      <td align="center" width="50%">
-        <img src="./src/assets/images/logo-binaos.jpg" width="115" alt="BinaOS Logo" /><br /><br />
-        <strong>Infraestrutura BinaOS Core</strong><br />
-        <sub>Servidor Dell | PostgreSQL 16 | Piper TTS | Stopp-Store</sub><br /><br />
-        <a href="https://bina-server.taila8ef3d.ts.net/livrify/"><img src="https://img.shields.io/badge/BinaOS-livrify--api-c81d4e?style=for-the-badge&labelColor=14080e" alt="BinaOS livrify-api" /></a>
-      </td>
-      <td align="center" width="50%">
-        <img src="./src/assets/images/logo-kali-a51.jpg" width="115" alt="Kali A51 Logo" /><br /><br />
-        <strong>Segurança e Perímetro Kali A51</strong><br />
-        <sub>Sentinel Watchdog | Tailscale Funnel | Cifragem AES-256-GCM</sub><br /><br />
-        <img src="https://img.shields.io/badge/Kali%20A51-Protegido-0f766e?style=for-the-badge&labelColor=14080e" alt="Kali A51 Protegido" />
-      </td>
-    </tr>
-  </table>
+  <p align="center">
+    <a href="https://bina-server.taila8ef3d.ts.net/livrify/"><img src="./src/assets/images/logo-binaos.jpg" width="130" alt="BinaOS Logo" /></a>
+    &nbsp;&nbsp;&nbsp;&nbsp;
+    <img src="./src/assets/images/logo-kali-a51.jpg" width="130" alt="Kali A51 Logo" />
+  </p>
+
+  <p align="center">
+    <strong>Infraestrutura BinaOS Core | Segurança e Perímetro Kali A51</strong><br />
+    <sub>Servidor Dell | PostgreSQL 16 | Piper TTS | Stopp-Store | Sentinel Watchdog | Tailscale Funnel | Cifragem AES-256-GCM</sub>
+  </p>
+
+  <p align="center">
+    <a href="https://bina-server.taila8ef3d.ts.net/livrify/"><img src="https://img.shields.io/badge/BinaOS-livrify--api-c81d4e?style=for-the-badge&labelColor=14080e" alt="BinaOS livrify-api" /></a>
+    <img src="https://img.shields.io/badge/Kali%20A51-Protegido-0f766e?style=for-the-badge&labelColor=14080e" alt="Kali A51 Protegido" />
+  </p>
 </div>
 

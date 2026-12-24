@@ -16,7 +16,7 @@
 | Ferramenta / Plataforma | Plano / LLM | Elemento / Contexto de Utilização |
 | :--- | :--- | :--- |
 | **Google Antigravity** | **Google Gemini (Versão Paga)** | **Gustavo Sanz (`36640`)** - desenvolvimento assistido em Angular/Ionic, implementação do modo de desenho `Type \| Draw`, integração PostgreSQL/BinaOS (Piper TTS, Ollama), assinatura Android/Stopp-Store e verificação no navegador |
-| **Google Gemini** | **Google Gemini (Versão Gratuita)** | **Sara Andrade (`36265`)** - [✎ Indica como a Sara utilizou a versão gratuita do Gemini (ex. apoio em textos, estilos CSS/SCSS, ideias de UX no TP1/TP2 ou dúvidas pontuais)] |
+| **Google Gemini** | **Google Gemini (Versão Gratuita)** | **Sara Andrade (`36265`)** - design e prototipagem no Figma (`TP2_SMINT`), apoio na definição visual dos ecrãs/fluxos e revisão de textos usando a versão gratuita do Google Gemini |
 
 *Nota: não foram utilizadas quaisquer outras ferramentas externas de IA além do Google Gemini.*
 
