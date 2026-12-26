@@ -7,8 +7,8 @@
   <a href="#arranque"><img src="https://img.shields.io/badge/TP2-Ionic%20%2B%20Angular%20%2B%20Capacitor-6366f1?style=for-the-badge&labelColor=1e1e2e" alt="TP2 Mobile" /></a>
 
   <p>
-    <strong>[✎ Frase principal: escreve aqui o resumo da Livrify numa frase, ex. Biblioteca Digital Interativa com Leitura em Voz Alta e TextBook Desenhável.]</strong><br />
-    <em>[✎ Frase secundária: descreve o público-alvo ou a experiência no telemóvel, ex. Lê livros em formato contínuo, destaca passagens, desenha ideias à mão e acompanha o teu progresso.]</em>
+    <strong>Biblioteca Digital Interativa com Leitura em Voz Alta, Assistente IA e TextBook Desenhável.</strong><br />
+    <em>Lê livros gratuitos ou ficheiros EPUB/TXT em formato contínuo, destaca passagens, desenha anotações à mão livre no Canvas tátil e acompanha o teu progresso no telemóvel ou no browser.</em>
   </p>
 
   <p>
@@ -37,7 +37,7 @@
 > [!IMPORTANT]
 > **Contexto Académico:** Trabalho Prático 2 (**TP2**) desenvolvido no âmbito da unidade curricular de **Sistemas Móveis Interativos (SMINT)** (CTeSP em Desenvolvimento Web e Multimédia - **ESTG / IPVC**, 2026/2027), sob orientação da docente **Valérie Duarte**.
 >
-> **[✎ Nota introdutória do grupo]:** [Escreve aqui em 1-2 frases como a Livrify transforma o protótipo Figma do TP1 numa aplicação híbrida Web + Android sobre o projeto base Starter SMINT.]
+> **Projeto Académico (TP2):** Evolução completa do protótipo desenhado no Figma (TP1) para uma aplicação híbrida Web e Android funcional sobre o *Starter SMINT* (Ionic + Angular + Capacitor), com persistência offline local e sincronização opcional em PostgreSQL.
 
 ---
 
@@ -86,10 +86,7 @@
   <img src="./docs/screenshots/textbook.png" width="23%" alt="Lista e Esboços no TextBook" />
 </p>
 
-> [!TIP]
-> **Elementos de Entrega SMINT:**
-> - **Protótipo no Figma:** [TP2_SMINT (Figma)](https://www.figma.com/design/aUnl76Fw7m53P9C93Q6j3P/TP2_SMINT?node-id=0-1&t=oD9JK2y5cEAqBMlc-1) *(acrescentar em `docs/` capturas dos User Flows do Figma e alinhar ecrãs finais antes de comprimir o `.zip`)*.
-> - **Documentação de IA obrigatória:** consultar [`IA.md`](./IA.md).
+> **Nota:** consulta a secção de IA em [`IA.md`](./IA.md) e garante que as capturas de ecrã em `docs/screenshots/` refletem a versão final antes de gerar o `.zip`.
 > - **Heurísticas de Nielsen verificadas diretamente na aplicação:**
 >   1. **Visibilidade do estado do sistema:** o leitor apresenta progresso contínuo (`tempo · ~min restantes · %`), a Biblioteca destaca os filtros e separadores ativos, o TextBook mostra contadores de minutos/livros/notas e todas as operações dão feedback imediato via `FeedbackService` (`toastRapido`, `sucesso`, `erro`) ou mensagens de estado vazio (ex. `Ainda não abriste nenhum livro.` em `inicio.page.html`).
 >   2. **Controlo e liberdade do utilizador:** no painel `Note` (`Type | Draw`), o utilizador pode alternar livremente entre texto e desenho sem perder os traços já desenhados, contando ainda com **Caneta**, **Borracha**, **Desfazer (`Undo`)** e **Limpar** (`pad-desenho.component.html`), além de edição e remoção direta no TextBook.
@@ -99,7 +96,7 @@
 
 <h2 id="funcionalidades">✨ Funcionalidades Implementadas</h2>
 
-[✎ Escreve aqui um parágrafo curto com as tuas palavras sobre a experiência principal de utilização da app.]
+A Livrify reúne num só fluxo a descoberta de livros, leitura contínua personalizável, síntese de voz neuronal e apontamentos escritos ou desenhados à mão, adaptando-se automaticamente ao ecrã do telemóvel.
 
 - **Onboarding e Autenticação (`features/onboarding/`, `features/auth/`):** ecrã inicial de boas-vindas, hub de entrada, login/registo com validação reativa (`Validators` + `mensagens-validacao.ts`), conta demo local via `StorageService` (`Capacitor Preferences`) e suporte opcional a autenticação JWT / Google OAuth no servidor BinaOS.
 - **Início (`features/inicio/`):** acesso rápido aos livros lidos recentemente e navegação por autores, séries, etiquetas e formatos.
@@ -210,7 +207,7 @@ Em conformidade com a secção *Utilização de Inteligência Artificial* do enu
 </p>
 
 - **Ferramentas utilizadas pelo grupo:** **Google Gemini** exclusivamente - conta paga/Antigravity (Gustavo Sanz) e versão gratuita do Gemini (Sara Andrade), sem recurso a outras plataformas de IA.
-- **Resumo da utilização:** [✎ Escreve ou revê aqui em 2-3 linhas como usaram o Gemini (ex. apoio no desenho do componente Canvas `Type | Draw`, estrutura do proxy PostgreSQL cifrado, organização do `README.md`/`IA.md` e revisão de compilação TypeScript/Android), tendo todo o código sido compreendido, adaptado e testado pelos autores.]
+- **Resumo da utilização:** Todo o apoio foi usado na estruturação de componentes standalone e serviços reativos (`PadDesenhoComponent`, leitor contínuo e `LivrosService`), na integração do backend PostgreSQL cifrado com Piper TTS/Ollama, nos ajustes visuais alinhados ao Figma e na revisão da documentação técnica (`README.md` e `IA.md`), tendo todo o código sido compreendido, adaptado e validado pelos autores.
 
 ---
 
