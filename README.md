@@ -1,3 +1,8 @@
+<p align="left">
+  <a href="./README.md"><img src="https://img.shields.io/badge/-Vis%C3%A3o%20Geral-21262d?style=for-the-badge&logo=readme&logoColor=f78166" alt="Aba Visão Geral" /></a>
+  <a href="./IA.md"><img src="https://img.shields.io/badge/-IA-161b22?style=for-the-badge&logo=googlegemini&logoColor=9aa4b2" alt="Aba IA" /></a>
+</p>
+
 <div align="center">
   <img src="./src/assets/icon/favicon.png" width="110" alt="Livrify" />
 

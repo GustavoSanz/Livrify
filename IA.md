@@ -1,3 +1,8 @@
+<p align="left">
+  <a href="./README.md"><img src="https://img.shields.io/badge/-Vis%C3%A3o%20Geral-161b22?style=for-the-badge&logo=readme&logoColor=9aa4b2" alt="Aba Visão Geral" /></a>
+  <a href="./IA.md"><img src="https://img.shields.io/badge/-IA-21262d?style=for-the-badge&logo=googlegemini&logoColor=c4b5fd" alt="Aba IA" /></a>
+</p>
+
 # Declaração e Registo de Utilização de Inteligência Artificial (IA)
 
 **Unidade Curricular:** Sistemas Móveis Interativos (SMINT) - TP2 (2026/2027)
