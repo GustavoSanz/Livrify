@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Livro } from '../models/livro.model';
 import { NotaLeitura, NotaLeituraDados } from '../models/textbook.model';
 import { ApiServidorService } from './api-servidor.service';
@@ -44,6 +44,17 @@ export class TextbookService {
   private readonly notasSignal = signal<NotaLeitura[]>([]);
   private readonly carregadoPara = signal<string | null>(null);
 
+  constructor() {
+    effect(() => {
+      const userId = this.auth.utilizador()?.id ?? null;
+      const carregado = untracked(() => this.carregadoPara());
+      if (carregado !== null && carregado !== (userId ?? 'anonimo')) {
+        this.notasSignal.set([]);
+        this.carregadoPara.set(null);
+      }
+    });
+  }
+
   readonly todas = computed(() =>
     [...this.notasSignal()].sort((a, b) => b.atualizadaEm.localeCompare(a.atualizadaEm)),
   );
@@ -55,6 +66,10 @@ export class TextbookService {
     const userId = this.auth.utilizador()?.id ?? 'anonimo';
     if (!forcarServidor && this.carregadoPara() === userId && this.notasSignal().length > 0) {
       return;
+    }
+    if (this.carregadoPara() !== userId) {
+      this.notasSignal.set([]);
+      this.carregadoPara.set(null);
     }
 
     const chave = this.chave();

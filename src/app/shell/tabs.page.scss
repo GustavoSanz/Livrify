@@ -1,30 +1,65 @@
+:host {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--livrify-gradiente-fundo);
+}
+
 .livrify-tab-bar {
-  margin: 0 auto max(0.75rem, var(--livrify-fundo-seguro));
-  inline-size: min(92%, 19rem);
-  block-size: 62px;
+  position: absolute;
+  inset-block-end: max(0.9rem, calc(var(--livrify-fundo-seguro) + 0.35rem));
+  inset-inline: 0;
+  margin: 0 auto;
+  z-index: 30;
+  inline-size: min(calc(100% - 2.5rem), 18rem);
+  block-size: 58px;
+  contain: layout style;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--livrify-texto) 75%, transparent);
-  --background: var(--livrify-superficie);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 0.14);
-  padding: 4px 10px;
+  border: 1px solid rgb(35 29 21 / 0.85);
+  --border: none;
+  --background: #fffefe;
+  --color: #231d15;
+  --ion-safe-area-bottom: 0px;
+  --ion-safe-area-left: 0px;
+  --ion-safe-area-right: 0px;
+  box-shadow: 0 8px 22px rgb(35 29 21 / 0.14);
+  padding: 3px 10px;
   overflow: hidden;
 }
 
 ion-tab-button {
-  --color: var(--livrify-texto-suave);
-  --color-selected: var(--livrify-tab-ativo-texto);
+  --background: transparent;
+  --background-focused: rgb(158 131 94 / 0.14);
+  --ripple-color: rgb(158 131 94 / 0.22);
+  --color: #231d15;
+  --color-selected: #382e21;
+  --padding-start: 4px;
+  --padding-end: 4px;
+  --padding-top: 1px;
+  --padding-bottom: 3px;
+  min-block-size: 48px;
+  min-inline-size: 48px;
   border-radius: 999px;
+  overflow: visible;
   font-family: 'Galada', cursive;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
   ion-icon {
-    padding: 4px 14px;
+    inline-size: 20px;
+    block-size: 20px;
+    padding: 4px 15px;
+    margin-block: 0 2px;
     border-radius: 999px;
     transition:
       background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
       transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
       color 0.24s ease;
+  }
+
+  ion-label {
+    margin: 0;
+    line-height: 1.25;
   }
 
   &:active {
@@ -33,7 +68,7 @@ ion-tab-button {
 }
 
 ion-tab-button.tab-selected ion-icon {
-  background: var(--livrify-tab-ativo-fundo);
+  background: rgb(158 131 94 / 0.42);
   transform: translateY(-1px) scale(1.04);
 }
 

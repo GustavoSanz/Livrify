@@ -435,6 +435,22 @@ img {
   }
 }
 
+ion-tabs {
+  background: var(--livrify-gradiente-fundo);
+}
+
+ion-tabs > div.tabs-inner {
+  block-size: 100%;
+}
+
+ion-tabs ion-content {
+  --padding-bottom: calc(6.25rem + var(--livrify-fundo-seguro));
+}
+
+app-textbook ion-fab[vertical='bottom'] {
+  bottom: calc(6rem + var(--livrify-fundo-seguro));
+}
+
 ion-tabs > div.tabs-inner > ion-router-outlet > .ion-page:not(.ion-page-hidden) {
   animation: livrifyTrocaAba 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import {
   AutorResumo,
@@ -112,7 +112,6 @@ const CATALOGO_INICIAL: Livro[] = [
     paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'Hoje',
-    ultimaLeituraEm: '2026-11-27T10:00:00.000Z',
     paraTi: true,
     tags: ['Contemporâneo', 'Família', 'Leitura Leve'],
     serie: 'Julia Kou Stories',
@@ -160,10 +159,9 @@ const CATALOGO_INICIAL: Livro[] = [
       'Um romance intimista sobre raízes, pertença e as pontes emocionais que construímos entre dois lugares que chamamos de casa.',
     capaUrl: 'assets/images/capa-home-home.png',
     totalPaginas: 256,
-    paginaAtual: 42,
-    descarregado: true,
+    paginaAtual: 1,
+    descarregado: false,
     adicionadoEm: 'Hoje',
-    ultimaLeituraEm: '2026-11-27T09:30:00.000Z',
     paraTi: true,
     tags: ['Contemporâneo', 'Romance', 'Identidade'],
     serie: 'Julia Kou Stories',
@@ -199,10 +197,9 @@ const CATALOGO_INICIAL: Livro[] = [
     sinopse: 'Uma viagem emocionante sobre coragem, identidade e esperança num novo começo.',
     capaUrl: 'assets/images/capa-beautiful-country.png',
     totalPaginas: 312,
-    paginaAtual: 18,
-    descarregado: true,
+    paginaAtual: 1,
+    descarregado: false,
     adicionadoEm: 'Ontem',
-    ultimaLeituraEm: '2026-11-26T20:00:00.000Z',
     tags: ['Contemporâneo', 'Jovem Adulto', 'Esperança'],
     serie: 'Julia Kou Stories',
     capitulos: [
@@ -506,12 +503,11 @@ const CATALOGO_INICIAL: Livro[] = [
       'Clássico intemporal passado entre Londres e Paris em tempos de revolução, contrastes sociais e sacrifício.',
     capaUrl: 'https://www.gutenberg.org/cache/epub/98/pg98.cover.medium.jpg',
     totalPaginas: 340,
-    paginaAtual: 65,
+    paginaAtual: 1,
     descarregado: false,
     adicionadoEm: 'Esta semana',
     tags: ['Contemporâneo', 'Romance'],
     serie: 'Clássicos Ilustrados',
-    ultimaLeituraEm: '2026-11-27T08:15:00.000Z',
     textoUrl: 'https://www.gutenberg.org/cache/epub/98/pg98.txt',
     livroCompleto: true,
     paraTi: true,
@@ -779,6 +775,23 @@ export class LivrosService {
   private readonly carregadoParaUtilizador = signal<string | null>(null);
   private dataTempoAtual = obterDataLocalIso();
 
+  constructor() {
+    effect(() => {
+      const userId = this.auth.utilizador()?.id ?? null;
+      const carregado = untracked(() => this.carregadoParaUtilizador());
+      if (carregado !== null && carregado !== (userId ?? 'anonimo')) {
+        this.limparEstadoEmMemoria();
+      }
+    });
+  }
+
+  private limparEstadoEmMemoria(): void {
+    this.livrosSignal.set([]);
+    this.segundosHojeSignal.set(0);
+    this.segundosSessaoSignal.set(0);
+    this.carregadoParaUtilizador.set(null);
+  }
+
   readonly livros = this.livrosSignal.asReadonly();
   readonly segundosHoje = this.segundosHojeSignal.asReadonly();
   readonly segundosSessao = this.segundosSessaoSignal.asReadonly();
@@ -864,6 +877,9 @@ export class LivrosService {
     const userId = this.auth.utilizador()?.id ?? 'anonimo';
     if (!forcarServidor && this.carregadoParaUtilizador() === userId && this.livrosSignal().length > 0) {
       return;
+    }
+    if (this.carregadoParaUtilizador() !== userId) {
+      this.limparEstadoEmMemoria();
     }
 
     const chave = this.chaveLivros();
@@ -1366,12 +1382,19 @@ export class LivrosService {
       return CATALOGO_INICIAL;
     }
 
+    const datasSeedLegadas = new Set([
+      '2026-11-27T10:00:00.000Z',
+      '2026-11-27T09:30:00.000Z',
+      '2026-11-26T20:00:00.000Z',
+      '2026-11-27T08:15:00.000Z',
+    ]);
     const porId = new Map(CATALOGO_INICIAL.map((c) => [c.id, c]));
     const osMaiasBase = porId.get('os-maias-pt');
     const atualizados = guardados
       .filter((livro) => livro.id !== 'blindsight-2006')
       .map((livro) => {
         const base = porId.get(livro.id);
+        const eraSeedLegado = Boolean(livro.ultimaLeituraEm && datasSeedLegadas.has(livro.ultimaLeituraEm));
         if (!base) {
           const ehOsMaias =
             /\bos\s+maias\b/i.test(livro.titulo) && /queir/i.test(livro.autor);
@@ -1393,6 +1416,13 @@ export class LivrosService {
         }
         return {
           ...livro,
+          ...(eraSeedLegado
+            ? {
+                paginaAtual: 1,
+                descarregado: false,
+                ultimaLeituraEm: undefined,
+              }
+            : {}),
           titulo: base.titulo,
           autor: base.autor,
           capaUrl: base.capaUrl,

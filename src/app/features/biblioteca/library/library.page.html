@@ -151,9 +151,9 @@
               @if (aRecomendar()) {
                 <ion-spinner name="crescent"></ion-spinner>
               } @else {
-                <ion-icon name="sparkles-outline"></ion-icon>
+                <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
               }
-              IA
+              Recomendações
             </button>
 
             <button
@@ -181,12 +181,12 @@
       <section class="livrify-cartao estado-loading" aria-live="polite">
         <ion-spinner name="crescent" color="primary"></ion-spinner>
         <div>
-          <strong>A gerar recomendações com IA...</strong>
+          <strong>A gerar recomendações...</strong>
           <p>
             @if (iaService.iaModoLento()) {
               Ollama em modo lento (servidor CPU — PC/SSD externo E: desligado, pode demorar ~15–30 s).
             } @else {
-              A consultar a IA (Ollama / Gemini, pode demorar alguns segundos).
+              A preparar sugestões personalizadas (pode demorar alguns segundos).
             }
           </p>
         </div>
